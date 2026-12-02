@@ -4,6 +4,14 @@ All notable changes to REPOSYN are documented in this file.
 
 ## [Unreleased]
 
+### Phase 5 — Five AI Agents & LangGraph Orchestration (Completed)
+- Defined typed shared LangGraph `OrchestratorState` and Pydantic schemas (`backend/app/agents/state.py`) plus untrusted-data prompt framing (`backend/app/agents/prompts.py`).
+- Implemented all five specialized agents: `repository_agent.py`, `bug_agent.py`, `security_agent.py`, `test_agent.py` (with `ast.parse`/Tree-sitter syntax validation via `test_validation.py`), and `review_agent.py`.
+- Implemented LangGraph `StateGraph` orchestrator (`backend/app/agents/orchestrator.py`) with parallel fan-out, per-agent timeout/error isolation, cancellation checks, `AgentRun` telemetry, and finding deduplication (`backend/app/analysis/findings.py`).
+- Added `/api/v1/repositories/{id}/analyze`, `/repositories/{id}/jobs`, `/analysis/{job_id}`, `/analysis/{job_id}/cancel`, `/analysis/{job_id}/findings`, `/analysis/{job_id}/tests`, and `PATCH /findings/{finding_id}`.
+- Built `apps/web/src/pages/AgentsPage.tsx` for real-time job and per-agent status tracking; converted `backend/requirements.txt` to UTF-8.
+- Verified with backend `pytest` (`18/18`) and frontend `vitest` (`3/3`) + Vite build.
+
 ### Phase 4 — RAG Pipeline & Grounded Repository Chatbot (Completed)
 - Added syntax-aware semantic code chunker (`backend/app/indexing/chunker.py`) preserving symbol names, exact line spans, SHA-256 content hashes, and secret redaction.
 - Implemented embedding generator (`backend/app/indexing/embeddings.py`) supporting Sentence Transformers (`all-MiniLM-L6-v2`) with deterministic offline fallback and identifier tokenization.

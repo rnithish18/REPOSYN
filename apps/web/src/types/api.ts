@@ -228,6 +228,87 @@ export interface ChatMessageItem {
   created_at: string;
 }
 
+export interface AgentRun {
+  id: string;
+  agent_name: string;
+  status: "waiting" | "queued" | "running" | "completed" | "completed_with_warnings" | "failed" | "skipped" | "cancelled" | string;
+  current_activity: string;
+  progress_pct: number;
+  provider_mode: string;
+  model_used: string | null;
+  result_json: Record<string, unknown> | null;
+  error_message: string | null;
+  duration_ms: number | null;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+export interface AnalysisJob {
+  id: string;
+  repo_id: string;
+  status: string;
+  options: Record<string, boolean>;
+  provider_used: string;
+  model_used: string | null;
+  progress_pct: number;
+  current_stage: string;
+  summary: {
+    total_findings?: number;
+    severity_counts?: Record<string, number>;
+    type_counts?: Record<string, number>;
+    test_suggestions_count?: number;
+    failed_agents?: string[];
+    warnings?: string[];
+    scanner_metadata?: Record<string, unknown>;
+  } | null;
+  error_message: string | null;
+  cancel_requested: boolean;
+  agent_runs: AgentRun[];
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+}
+
+export interface FindingItem {
+  id: string;
+  job_id: string;
+  repo_id: string;
+  agent_name: string;
+  type: "bug" | "security" | "code_review" | "parser_warning" | string;
+  category: string;
+  severity: "critical" | "high" | "medium" | "low" | "info" | string;
+  title: string;
+  description: string;
+  file_path: string;
+  line_start: number | null;
+  line_end: number | null;
+  evidence: string;
+  reproduction_scenario: string | null;
+  recommendation: string;
+  scanner_source: string;
+  rule_id: string | null;
+  confidence: number;
+  status: string;
+  created_at: string;
+}
+
+export interface TestSuggestionItem {
+  id: string;
+  repo_id: string;
+  job_id: string | null;
+  finding_id: string | null;
+  file_path: string;
+  function_name: string;
+  framework: string;
+  language: string;
+  test_code: string;
+  test_plan: { summary?: string; mocks_needed?: string[] };
+  edge_cases: string[];
+  validation_status: string;
+  validation_error: string | null;
+  created_at: string;
+}
+
 export interface ApiErrorShape {
   error?: {
     code?: string;

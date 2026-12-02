@@ -1,15 +1,18 @@
 import axios, { AxiosError } from "axios";
 import type {
+  AnalysisJob,
   ApiErrorShape,
   ChatAskResponse,
   ChatMessageItem,
   DependencyGraphResponse,
+  FindingItem,
   HealthResponse,
   ProviderSettingsResponse,
   RepoFileContentResponse,
   RepoFileSummary,
   Repository,
   RepositoryListResponse,
+  TestSuggestionItem,
   TokenResponse,
   User,
 } from "../types/api";
@@ -186,6 +189,66 @@ export const fetchRepositoryChatHistory = async (
 
 export const clearRepositoryChatHistory = async (repoId: string): Promise<void> => {
   await api.delete(`/repositories/${repoId}/chat`);
+};
+
+export const startRepositoryAnalysis = async (
+  repoId: string,
+  options?: {
+    bug_detection?: boolean;
+    security_analysis?: boolean;
+    code_review?: boolean;
+    test_generation?: boolean;
+  }
+): Promise<{ job_id: string; repository_id: string; status: string; message: string }> => {
+  const response = await api.post(`/repositories/${repoId}/analyze`, {
+    options: {
+      bug_detection: options?.bug_detection ?? true,
+      security_analysis: options?.security_analysis ?? true,
+      code_review: options?.code_review ?? true,
+      test_generation: options?.test_generation ?? true,
+    },
+  });
+  return response.data;
+};
+
+export const fetchRepositoryJobs = async (
+  repoId: string
+): Promise<{ repository_id: string; total: number; items: AnalysisJob[] }> => {
+  const response = await api.get(`/repositories/${repoId}/jobs`);
+  return response.data;
+};
+
+export const fetchAnalysisJob = async (jobId: string): Promise<AnalysisJob> => {
+  const response = await api.get<AnalysisJob>(`/analysis/${jobId}`);
+  return response.data;
+};
+
+export const cancelAnalysisJob = async (jobId: string): Promise<AnalysisJob> => {
+  const response = await api.post<AnalysisJob>(`/analysis/${jobId}/cancel`);
+  return response.data;
+};
+
+export const fetchJobFindings = async (
+  jobId: string,
+  params?: { type?: string; severity?: string; file_path?: string; status?: string; limit?: number }
+): Promise<{ job_id: string; total: number; items: FindingItem[] }> => {
+  const response = await api.get(`/analysis/${jobId}/findings`, { params });
+  return response.data;
+};
+
+export const updateFindingStatus = async (
+  findingId: string,
+  status: string
+): Promise<FindingItem> => {
+  const response = await api.patch<FindingItem>(`/findings/${findingId}`, { status });
+  return response.data;
+};
+
+export const fetchJobTests = async (
+  jobId: string
+): Promise<{ job_id: string; total: number; items: TestSuggestionItem[] }> => {
+  const response = await api.get(`/analysis/${jobId}/tests`);
+  return response.data;
 };
 
 export const deleteRepository = async (repoId: string): Promise<void> => {
