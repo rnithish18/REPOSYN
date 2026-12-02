@@ -1,0 +1,162 @@
+<p align="center">
+  <img src="assets/reposyn-wordmark.svg" alt="REPOSYN Logo" width="680" />
+</p>
+
+<p align="center">
+  <strong>REPOSITORY INTELLIGENCE REWIRED.</strong><br />
+  <code>SCAN • ANALYZE • DETECT • EVOLVE</code>
+</p>
+
+# REPOSYN
+
+**Full project title:** REPOSYN – Agentic AI-Powered GitHub Repository Intelligence, Bug Detection & Software Optimization Platform
+
+REPOSYN is an agentic software repository intelligence platform for developers and engineering teams. Connect a public or authorized GitHub repository (or a local VS Code workspace) to inspect architecture, extract Python AST & JavaScript Tree-sitter symbols, map module dependencies with NetworkX, run deterministic static analysis & security scanners, query your codebase with ChromaDB RAG, and orchestrate five specialized LangGraph AI agents.
+
+<p align="center">
+  <img src="assets/reposyn-project-cover.png" alt="REPOSYN Platform Overview" width="820" />
+</p>
+
+---
+
+## Key Features
+
+- **Authentication & Ownership Isolation:** Bcrypt password hashing, signed JWT sessions, Fernet-encrypted GitHub token storage, and strict per-user repository access control.
+- **GitHub Repository Ingestion:** Host/URL validation, branch discovery, commit SHA tracking, `.gitignore`-aware filtering, binary/secret exclusion, and size/file-count safety limits.
+- **Syntax-Aware Code Intelligence:** Python `ast` and `tree-sitter-javascript` parsers extracting classes, functions, imports, and exact line ranges, paired with NetworkX dependency graphs and cycle detection.
+- **Evidence-Grounded RAG Chat:** Semantic code chunking indexed in ChromaDB with file and line citations—explicitly reporting when evidence is insufficient rather than fabricating answers.
+- **Deterministic Static Analysis & Security:** Integrated Ruff, Bandit, Semgrep, and `detect-secrets` pipelines with automated secret redaction across logs, prompts, and reports.
+- **Test Generation & Code Review:** Syntax-validated `pytest` and JavaScript test generation plus structured maintainability, complexity, and duplication reviews.
+- **Web Dashboard & VS Code Extension:** Dark-first developer workspace with Monaco Editor, `@xyflow/react` dependency graphs, Recharts analytics, and native VS Code commands.
+
+---
+
+## Five Specialized AI Agents
+
+Coordinated via **LangGraph** with typed shared state, Pydantic schema validation, timeouts, and partial-failure resilience:
+
+1. **Repository Intelligence Agent** — Summarizes architecture, entry points, modules, dependencies, and answers codebase questions with retrieved citations.
+2. **Bug Hunter Agent** — Investigates boundary conditions, `None`/null risks, exception handling, and suspicious state transitions with minimal fix ideas.
+3. **Security Guardian Agent** — Reviews Bandit, Semgrep, and `detect-secrets` findings, injection vectors, unsafe subprocesses, and redacts sensitive values.
+4. **Test Architect Agent** — Plans and generates unit tests for normal, boundary, invalid-input, and exception paths, validated via syntax checking without executing untrusted repo code on the API server.
+5. **Code Review Agent** — Evaluates readability, duplication, cyclomatic complexity, naming, documentation gaps, and performance improvements separately from defects.
+
+---
+
+## High-Level Architecture
+
+```text
+React Web Dashboard (Vite + Tailwind + Monaco + React Flow)    VS Code Extension (TypeScript)
+                        \                                              /
+                         +-------------- REST API (/api/v1) ----------+
+                                                 |
+                                        FastAPI + Auth + RBAC
+                                                 |
+               +---------------------------------+---------------------------------+
+               |                                 |                                 |
+      GitHub / Workspace                 AST + Tree-sitter                 Ruff / Bandit /
+       Safe File Filter                   + NetworkX Graph             Semgrep / detect-secrets
+               |                                 |                                 |
+               +----------------------+----------+---------------------------------+
+                                      |
+                           PostgreSQL + ChromaDB
+                                      |
+                         LangGraph 5-Agent Orchestrator
+                       (Groq API / Local Ollama / Fallback)
+```
+
+---
+
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| **Frontend** | React 19, TypeScript, Vite, Tailwind CSS v4, React Router, Axios, Zustand, TanStack Query, Monaco Editor, Recharts, `@xyflow/react`, Framer Motion, Vitest |
+| **Backend** | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, HTTPX, PyGithub, Cryptography, PyJWT, Bcrypt |
+| **AI & RAG** | LangGraph, LangChain Core, Groq API, Ollama (local fallback), Sentence Transformers, ChromaDB |
+| **Code Intelligence** | Python `ast`, `tree-sitter`, `tree-sitter-python`, `tree-sitter-javascript`, NetworkX |
+| **Static Analysis** | Ruff, Bandit, Semgrep, `detect-secrets` |
+| **Infrastructure** | PostgreSQL 16/17, Redis 7, Docker Compose |
+| **VS Code** | VS Code Extension API, TypeScript |
+
+---
+
+## Installation & Quick Start
+
+See [Setup and installation](docs/13-setup-guide.md) for full details.
+
+### 1. Configure Environment
+```powershell
+Copy-Item .env.example .env
+# Edit .env with your DATABASE_URL, strong SECRET_KEY, and optional GROQ_API_KEY
+```
+
+### 2. Optional Infrastructure (PostgreSQL & Redis via Docker)
+```powershell
+docker compose -f infrastructure/docker-compose.yml up -d
+```
+
+### 3. Run the FastAPI Backend (Python 3.12)
+```powershell
+cd backend
+py -3.12 -m venv .venv
+.\.venv\Scripts\activate
+pip install -r requirements.txt
+alembic upgrade head
+uvicorn app.main:app --reload --port 8000
+```
+API endpoints: `http://localhost:8000`, OpenAPI docs: `http://localhost:8000/docs`, Health: `http://localhost:8000/api/v1/health`.
+
+### 4. Run the React Web App
+```powershell
+cd apps/web
+npm install
+npm run dev
+```
+Web UI: `http://localhost:5173`.
+
+### 5. Build & Test the VS Code Extension
+```powershell
+cd apps/vscode-extension
+npm install
+npm test
+```
+
+---
+
+## Development Status & Roadmap
+
+- Live implementation tracking: [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)
+- Detailed build plan: [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
+- Architecture decisions: [ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md)
+- Release history: [CHANGELOG.md](CHANGELOG.md)
+- Eight-week roadmap: [docs/15-roadmap.md](docs/15-roadmap.md)
+
+### Documentation Index
+1. [Project overview](docs/01-project-overview.md)
+2. [Problem statement and objectives](docs/02-problem-and-objectives.md)
+3. [Requirements and scope](docs/03-requirements-and-scope.md)
+4. [System architecture](docs/04-system-architecture.md)
+5. [Five AI agents](docs/05-ai-agents.md)
+6. [Features and user journeys](docs/06-features-and-user-journeys.md)
+7. [Technology stack](docs/07-technology-stack.md)
+8. [Modules and implementation details](docs/08-modules.md)
+9. [Database design](docs/09-database-design.md)
+10. [API specification](docs/10-api-specification.md)
+11. [Security and reliability](docs/11-security-and-reliability.md)
+12. [UI/UX design system](docs/12-ui-ux-design.md)
+13. [Setup and installation](docs/13-setup-guide.md)
+14. [First milestone](docs/14-first-milestone.md)
+15. [Eight-week roadmap](docs/15-roadmap.md)
+16. [Testing and evaluation](docs/16-testing-and-evaluation.md)
+17. [Deliverables and demonstration](docs/17-deliverables.md)
+18. [Risks, limitations and future scope](docs/18-risks-and-future-scope.md)
+19. [Folder structure](docs/19-folder-structure.md)
+20. [Glossary and references](docs/20-glossary.md)
+
+---
+
+## Core Engineering & Security Principles
+- Repository files are untrusted input—never executed on the main API server and always delimited as data in prompts.
+- Findings are evidence-backed suggestions requiring developer verification; no automatic commits are made.
+- Secret material is automatically redacted from logs, reports, and LLM context.

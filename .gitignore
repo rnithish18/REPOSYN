@@ -1,0 +1,35 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node / Web / VS Code extension
+node_modules/
+dist/
+out/
+*.vsix
+*.tsbuildinfo
+coverage/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local data and databases
+chroma_data/
+postgres_data/
+*.db
+*.sqlite
+*.sqlite3
+*.log

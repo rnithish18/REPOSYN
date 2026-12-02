@@ -1,0 +1,78 @@
+{
+  "name": "reposyn",
+  "displayName": "REPOSYN",
+  "description": "REPOSYN – Agentic AI-Powered Repository Intelligence, Bug Detection & Software Optimization for VS Code.",
+  "version": "0.1.0",
+  "publisher": "reposyn",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Linters",
+    "Programming Languages",
+    "Testing",
+    "Other"
+  ],
+  "icon": "resources/reposyn-icon.svg",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "reposyn.analyzeCurrentFile",
+        "title": "REPOSYN: Analyze Current File"
+      },
+      {
+        "command": "reposyn.explainSelectedCode",
+        "title": "REPOSYN: Explain Selected Code"
+      },
+      {
+        "command": "reposyn.findPotentialBugs",
+        "title": "REPOSYN: Find Potential Bugs"
+      },
+      {
+        "command": "reposyn.generateUnitTests",
+        "title": "REPOSYN: Generate Unit Tests"
+      },
+      {
+        "command": "reposyn.reviewCurrentFile",
+        "title": "REPOSYN: Review Current File"
+      },
+      {
+        "command": "reposyn.analyzeWorkspace",
+        "title": "REPOSYN: Analyze Workspace"
+      },
+      {
+        "command": "reposyn.checkConnection",
+        "title": "REPOSYN: Check Backend Connection"
+      }
+    ],
+    "configuration": {
+      "title": "REPOSYN",
+      "properties": {
+        "reposyn.backendUrl": {
+          "type": "string",
+          "default": "http://localhost:8000/api/v1",
+          "description": "Base URL of your REPOSYN FastAPI backend (including /api/v1)."
+        },
+        "reposyn.maxWorkspaceFiles": {
+          "type": "number",
+          "default": 100,
+          "description": "Maximum number of source files uploaded when explicitly analyzing a workspace."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "npm run compile && node --test out/test/*.test.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "@types/vscode": "^1.90.0",
+    "typescript": "^5.8.3"
+  }
+}

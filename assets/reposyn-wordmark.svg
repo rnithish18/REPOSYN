@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360">
+<rect width="1200" height="360" rx="28" fill="#090b0d"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M95 105h105l28 28h86v120H95z" stroke="#ff7a18" stroke-width="12"/>
+<path d="M160 166l45 35-45 35M250 166l-45 35 45 35" stroke="#c7ff35" stroke-width="9"/>
+<circle cx="205" cy="201" r="13" fill="#ff7a18" stroke="#ff7a18"/>
+<path d="M205 188v-35m0 96v-13m-13-35h-35m83 0h-35" stroke="#c7ff35" stroke-width="7"/>
+</g>
+<text x="355" y="205" fill="#f4f6f7" font-family="Arial, sans-serif" font-size="112" font-weight="800" font-style="italic" letter-spacing="2">REPO<tspan fill="#c7ff35">SYN</tspan></text>
+<text x="365" y="265" fill="#aab2b9" font-family="Arial, sans-serif" font-size="30" letter-spacing="7">REPOSITORY INTELLIGENCE REWIRED.</text>
+</svg>
