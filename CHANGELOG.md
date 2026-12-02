@@ -2,7 +2,14 @@
 
 All notable changes to REPOSYN are documented in this file.
 
-## [Unreleased]
+## [1.0.0] - 2026-12-02
+
+### Phase 8 — Testing, Live E2E Verification & Delivery (Completed)
+- Added `backend/tests/test_edge_cases_and_resilience.py` covering Groq/Ollama outage fallback without secret leakage, degraded DB health checks, and cross-user 403 isolation across repositories, jobs, findings, chat, and reports.
+- Optimized `backend/app/indexing/embeddings.py` HuggingFace cache detection so offline servers fall back immediately without stalling requests on cold PyTorch imports.
+- Cleaned unused imports across backend modules and verified zero Pyflakes warnings (`ruff check app tests --select F`) and zero high-severity Bandit hits (`bandit -r app -lll`).
+- Ran live full-stack end-to-end verification against running `uvicorn` and `vite preview` servers covering health, auth, sample fixture indexing, dependency graph, grounded RAG chat, 5-agent LangGraph + Ruff/Bandit/`detect-secrets` job execution, secret redaction, Markdown report export, and analytics.
+- Finalized `README.md`, `DEVELOPMENT_STATUS.md`, and `CHANGELOG.md` with demo instructions and setup details.
 
 ### Phase 7 — Full Web Dashboard & VS Code Extension Integration (Completed)
 - Implemented VS Code backend endpoints (`backend/app/api/v1/vscode.py`): `/vscode/analyze-file`, `/vscode/find-bugs`, `/vscode/review-file`, `/vscode/explain`, `/vscode/generate-tests`, and `/vscode/analyze-workspace` (enforcing `consent_confirmed=true`).

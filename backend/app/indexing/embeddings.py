@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+from pathlib import Path
 import re
 from typing import List, Sequence
 
@@ -52,6 +53,17 @@ def _deterministic_embed_one(text: str, dim: int = EMBEDDING_DIM) -> List[float]
     return [v / norm for v in vec]
 
 
+def _has_cached_hf_model(model_name: str) -> bool:
+    """Avoid importing heavy torch/transformers stacks if the local HF cache has no weights."""
+    if Path(model_name).exists():
+        return True
+    hub_dir = Path.home() / ".cache" / "huggingface" / "hub"
+    if not hub_dir.exists():
+        return False
+    slug = model_name.replace("/", "--")
+    return any(slug in p.name for p in hub_dir.iterdir() if p.is_dir())
+
+
 def _get_sentence_transformer():
     global _st_model, _st_attempted
     settings = get_settings()
@@ -61,6 +73,14 @@ def _get_sentence_transformer():
         return _st_model
 
     _st_attempted = True
+    if not _has_cached_hf_model(settings.embedding_model):
+        logger.info(
+            "Local cache for embedding model=%s not found; using fast deterministic code embedder.",
+            settings.embedding_model,
+        )
+        _st_model = None
+        return None
+
     try:
         from sentence_transformers import SentenceTransformer
 

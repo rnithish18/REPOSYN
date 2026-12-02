@@ -24,7 +24,6 @@ from app.ingestion.repository_loader import (
 )
 from app.indexing.vector_store import delete_repository_vectors
 from app.models import DependencyEdge, RepoFile, Repository, User
-from app.parsing.service import parse_source_file, summarize_repository_code
 from app.samples.sample_repo import SAMPLE_REPO_FILES
 from app.schemas.repository import (
     ConnectRepositoryRequest,

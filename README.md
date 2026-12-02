@@ -121,6 +121,39 @@ cd apps/vscode-extension
 npm install
 npm test
 ```
+Available VS Code commands:
+- `REPOSYN: Sign In` / `REPOSYN: Sign Out` / `REPOSYN: Check Backend Connection`
+- `REPOSYN: Analyze Current File`
+- `REPOSYN: Explain Selected Code`
+- `REPOSYN: Find Potential Bugs`
+- `REPOSYN: Generate Unit Tests`
+- `REPOSYN: Review Current File`
+- `REPOSYN: Analyze Workspace` (prompts explicit consent before uploading filtered files)
+
+### 6. Run All Automated Test Suites
+```powershell
+# Backend (26 tests) + Ruff check
+cd backend
+.\.venv\Scripts\python.exe -m ruff check app tests --select F
+.\.venv\Scripts\python.exe -m pytest -v
+
+# Web Frontend (5 tests + TypeScript + Vite build)
+cd ..\apps\web
+npm test
+npm run build
+
+# VS Code Extension (4 tests + TypeScript compile)
+cd ..\vscode-extension
+npm test
+```
+
+### 7. Quick Offline Demo Walkthrough
+1. Start the backend (`uvicorn app.main:app --port 8000`) and web app (`npm run dev`).
+2. Open `http://localhost:5173`, register an account, and sign in.
+3. On the Dashboard, either connect a GitHub repository URL (`https://github.com/<owner>/<repo>`) or click **Load Sample Fixture** to index the built-in Python/JavaScript service locally.
+4. Open **Explorer** to inspect Monaco source code, AST/Tree-sitter symbols, and the `@xyflow/react` dependency graph.
+5. Open **AI Agents** (or click **Analyze** on the Dashboard) to watch the five LangGraph agents run alongside Ruff, Bandit, and `detect-secrets`.
+6. Review results in **Bug Analysis**, **Security**, **Test Gen**, **Code Review**, **Repo Chat** (with file/line citations), and **Analytics & Reports** (JSON & Markdown export).
 
 ---
 

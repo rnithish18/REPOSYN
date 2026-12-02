@@ -199,4 +199,77 @@ describe("REPOSYN Web Application", () => {
     expect(screen.getByText("HIGH")).toBeInTheDocument();
     expect(screen.getByText(/\[REDACTED:secret\]/i)).toBeInTheDocument();
   });
+
+  it("renders Test Generation page with syntax validation status", async () => {
+    setSignedInSession();
+    mockBaseApis();
+
+    vi.spyOn(apiModule, "fetchRepositoryJobs").mockResolvedValue({
+      repository_id: "repo-1",
+      total: 1,
+      items: [
+        {
+          id: "job-1",
+          repo_id: "repo-1",
+          status: "completed",
+          options: {},
+          provider_used: "deterministic_only",
+          model_used: null,
+          progress_pct: 100,
+          current_stage: "completed",
+          summary: {},
+          error_message: null,
+          cancel_requested: false,
+          agent_runs: [],
+          started_at: new Date().toISOString(),
+          completed_at: new Date().toISOString(),
+          created_at: new Date().toISOString(),
+        },
+      ],
+    });
+
+    vi.spyOn(apiModule, "fetchRepositorySymbols").mockResolvedValue({
+      repository_id: "repo-1",
+      total: 1,
+      items: [
+        {
+          file_path: "app/calc.py",
+          language: "python",
+          kind: "function",
+          name: "add",
+          line_start: 1,
+          line_end: 2,
+          complexity: 1,
+          args: ["a", "b"],
+        },
+      ],
+    });
+
+    vi.spyOn(apiModule, "fetchJobTests").mockResolvedValue({
+      job_id: "job-1",
+      total: 1,
+      items: [
+        {
+          id: "t-1",
+          repo_id: "repo-1",
+          job_id: "job-1",
+          finding_id: null,
+          file_path: "app/calc.py",
+          function_name: "add",
+          framework: "pytest",
+          language: "python",
+          test_code: "def test_add():\n    assert True\n",
+          test_plan: { summary: "Covers add" },
+          edge_cases: ["Zero inputs"],
+          validation_status: "syntax_valid",
+          validation_error: null,
+          created_at: new Date().toISOString(),
+        },
+      ],
+    });
+
+    renderAt("/tests");
+    expect(await screen.findByText(/app\/calc\.py :: add/i)).toBeInTheDocument();
+    expect(screen.getByText("syntax_valid")).toBeInTheDocument();
+  });
 });
