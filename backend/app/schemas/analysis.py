@@ -129,3 +129,42 @@ class TestSuggestionListResponse(BaseModel):
     job_id: str
     total: int
     items: List[TestSuggestionOut]
+
+
+class GenerateTestsRequest(BaseModel):
+    file_path: Optional[str] = Field(default=None, max_length=1000)
+    function_name: Optional[str] = Field(default=None, max_length=255)
+
+
+class CodeReviewResponse(BaseModel):
+    job_id: str
+    summary: str
+    total_recommendations: int
+    recommendations: List[FindingOut]
+
+
+class ArchitectureResponse(BaseModel):
+    repository_id: str
+    owner: str
+    name: str
+    branch: str
+    architecture: Dict[str, Any]
+    code_summary: Dict[str, Any]
+    dependency_summary: Dict[str, Any]
+
+
+class AnalyticsSummaryResponse(BaseModel):
+    total_repositories: int
+    indexed_repositories: int
+    total_indexed_files: int
+    total_jobs: int
+    completed_jobs: int
+    total_findings: int
+    open_bug_findings: int
+    security_findings: int
+    code_review_findings: int
+    test_suggestions_count: int
+    severity_breakdown: Dict[str, int]
+    category_breakdown: Dict[str, int]
+    recent_jobs: List[Dict[str, Any]]
+

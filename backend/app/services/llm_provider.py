@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from typing import Optional
+import time
+from typing import Dict, Optional
 
 from groq import AsyncGroq
 import httpx
@@ -14,6 +15,7 @@ from app.core.logging import get_logger
 from app.core.redaction import redact_secrets
 
 logger = get_logger("llm_provider")
+_OLLAMA_BACKOFF_UNTIL: Dict[str, float] = {}
 
 
 @dataclass
@@ -158,6 +160,15 @@ class LLMProvider:
         timeout: float,
     ) -> LLMGenerationResult:
         endpoint = f"{base_url.rstrip('/')}/api/chat"
+        now = time.monotonic()
+        if _OLLAMA_BACKOFF_UNTIL.get(base_url, 0.0) > now:
+            return LLMGenerationResult(
+                content=None,
+                provider_used="deterministic_only",
+                model_used=None,
+                used_live_llm=False,
+                notice="Neither Groq API key nor local Ollama is available.",
+            )
         payload = {
             "model": model,
             "stream": False,
@@ -168,9 +179,10 @@ class LLMProvider:
             ],
         }
         try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=0.5)) as client:
                 resp = await client.post(endpoint, json=payload)
             if resp.status_code == 200:
+                _OLLAMA_BACKOFF_UNTIL.pop(base_url, None)
                 data = resp.json()
                 text = ((data.get("message") or {}).get("content") or "").strip()
                 if text:
@@ -181,6 +193,7 @@ class LLMProvider:
                         used_live_llm=True,
                     )
         except Exception as exc:
+            _OLLAMA_BACKOFF_UNTIL[base_url] = time.monotonic() + 10.0
             logger.info("Ollama local inference unavailable (%s)", type(exc).__name__)
         return LLMGenerationResult(
             content=None,

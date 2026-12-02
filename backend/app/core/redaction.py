@@ -30,11 +30,11 @@ _SECRET_PATTERNS: Tuple[Tuple[str, re.Pattern[str]], ...] = (
         "assignment_secret",
         re.compile(
             r"""(?ix)
-            \b(
-                password|passwd|pwd|secret|secret_key|api_key|apikey|
-                access_token|auth_token|private_key|client_secret|db_password|
-                database_url|token
-            )\b
+            \b((?:[A-Za-z0-9_]*_)?(?:
+                password|passwd|pass|pwd|secret|secret_key|api_key|apikey|
+                access_key|access_token|auth_token|private_key|client_secret|
+                signing_key|encryption_key|database_url|token|credential|credentials
+            ))\b
             (\s*[:=]\s*)
             (["'`])([^"'`\r\n]{6,})\3
             """

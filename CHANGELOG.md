@@ -4,6 +4,13 @@ All notable changes to REPOSYN are documented in this file.
 
 ## [Unreleased]
 
+### Phase 6 — Deterministic Static Analysis, Security, Review & Reporting (Completed)
+- Implemented isolated parallel static scanner engine (`backend/app/analysis/static_analysis.py`) running Ruff, Bandit, `detect-secrets`, and optional Semgrep inside sanitized temporary directories with strict timeouts and version metadata.
+- Enhanced `redact_secrets()` (`backend/app/core/redaction.py`) to catch prefixed credential assignments (`DB_PASS`, `AWS_SECRET`, `API_KEY`, etc.) and updated `/api/v1/health` scanner binary resolution (`backend/app/api/v1/health.py`).
+- Added `backend/app/services/report_service.py` and wired `POST /api/v1/analysis/{job_id}/review`, `POST /api/v1/analysis/{job_id}/generate-tests`, `GET /api/v1/repositories/{id}/architecture`, `GET /api/v1/repositories/{id}/report` (JSON & Markdown), and `GET /api/v1/analytics/summary`.
+- Added short-circuit backoff for unavailable local Ollama checks (`backend/app/services/llm_provider.py`).
+- Verified with backend `pytest` (`20/20`) including real Ruff/Bandit/`detect-secrets` scans and secret redaction verification.
+
 ### Phase 5 — Five AI Agents & LangGraph Orchestration (Completed)
 - Defined typed shared LangGraph `OrchestratorState` and Pydantic schemas (`backend/app/agents/state.py`) plus untrusted-data prompt framing (`backend/app/agents/prompts.py`).
 - Implemented all five specialized agents: `repository_agent.py`, `bug_agent.py`, `security_agent.py`, `test_agent.py` (with `ast.parse`/Tree-sitter syntax validation via `test_validation.py`), and `review_agent.py`.

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
+import shutil
+import sys
 
 from fastapi import APIRouter
 
@@ -14,8 +15,13 @@ from app.schemas.common import HealthResponse
 router = APIRouter(tags=["Health"])
 
 
-def _tool_available(name: str) -> bool:
-    return shutil.which(name) is not None
+def resolve_tool_binary(name: str) -> str | None:
+    """Locate CLI tools inside the active Python environment Scripts/bin dir or PATH."""
+    py_dir = Path(sys.executable).resolve().parent
+    for candidate in (py_dir / f"{name}.exe", py_dir / name):
+        if candidate.exists():
+            return str(candidate)
+    return shutil.which(name)
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -47,9 +53,9 @@ def health() -> HealthResponse:
             "mode": "groq" if groq_ready else "deterministic_or_ollama",
         },
         scanners={
-            "ruff": _tool_available("ruff"),
-            "bandit": _tool_available("bandit"),
-            "semgrep": _tool_available("semgrep"),
-            "detect_secrets": _tool_available("detect-secrets"),
+            "ruff": resolve_tool_binary("ruff") is not None,
+            "bandit": resolve_tool_binary("bandit") is not None,
+            "semgrep": resolve_tool_binary("semgrep") is not None,
+            "detect_secrets": resolve_tool_binary("detect-secrets") is not None,
         },
     )

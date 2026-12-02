@@ -1,29 +1,45 @@
-"""Analysis job orchestration, agent run inspection, and finding management endpoints."""
+"""Analysis job orchestration, agent runs, findings, code review, test gen, reports, and analytics."""
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
+from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.agents.orchestrator import AGENT_NAMES, run_analysis_job_sync
+from app.agents.prompts import TEST_ARCHITECT_SYSTEM, extract_json_object, wrap_untrusted_files
+from app.agents.review_agent import run_code_review_agent
+from app.agents.state import AgentGeneratedTestItem
+from app.agents.test_agent import (
+    _build_deterministic_js_test,
+    _build_deterministic_python_test,
+    select_testable_targets,
+)
 from app.api.deps import get_current_user, get_owned_repository
 from app.database.session import get_db
-from app.models import AgentRun, AnalysisJob, Finding, Repository, TestSuggestion, User
+from app.models import AgentRun, AnalysisJob, Finding, RepoFile, Repository, TestSuggestion, User
 from app.schemas.analysis import (
     AgentRunOut,
     AnalysisJobListResponse,
     AnalysisJobResponse,
+    AnalyticsSummaryResponse,
+    ArchitectureResponse,
+    CodeReviewResponse,
     FindingListResponse,
     FindingOut,
+    GenerateTestsRequest,
     StartAnalysisRequest,
     StartAnalysisResponse,
     TestSuggestionListResponse,
     TestSuggestionOut,
     UpdateFindingStatusRequest,
 )
+from app.services.llm_provider import LLMProvider
+from app.services.report_service import build_repository_report, render_report_markdown
+from app.services.test_validation import validate_generated_test_syntax
 
 router = APIRouter(tags=["Analysis & Agents"])
 
@@ -41,6 +57,50 @@ def _get_owned_job(job_id: str, user: User, db: Session) -> AnalysisJob:
             detail={"code": "JOB_FORBIDDEN", "message": "You do not have access to this job."},
         )
     return job
+
+
+def _to_finding_out(row: Finding) -> FindingOut:
+    return FindingOut(
+        id=row.id,
+        job_id=row.job_id,
+        repo_id=row.repo_id,
+        agent_name=row.agent_name,
+        type=row.type,
+        category=row.category,
+        severity=row.severity,
+        title=row.title,
+        description=row.description,
+        file_path=row.file_path,
+        line_start=row.line_start,
+        line_end=row.line_end,
+        evidence=row.evidence,
+        reproduction_scenario=row.reproduction_scenario,
+        recommendation=row.recommendation,
+        scanner_source=row.scanner_source,
+        rule_id=row.rule_id,
+        confidence=row.confidence,
+        status=row.status,
+        created_at=row.created_at,
+    )
+
+
+def _to_test_out(r: TestSuggestion) -> TestSuggestionOut:
+    return TestSuggestionOut(
+        id=r.id,
+        repo_id=r.repo_id,
+        job_id=r.job_id,
+        finding_id=r.finding_id,
+        file_path=r.file_path,
+        function_name=r.function_name,
+        framework=r.framework,
+        language=r.language,
+        test_code=r.test_code,
+        test_plan=r.test_plan_json or {},
+        edge_cases=r.edge_cases_json or [],
+        validation_status=r.validation_status,
+        validation_error=r.validation_error,
+        created_at=r.created_at,
+    )
 
 
 def _to_job_response(job: AnalysisJob, db: Session) -> AnalysisJobResponse:
@@ -235,31 +295,7 @@ def list_job_findings(
         total=int(total),
         skip=skip,
         limit=limit,
-        items=[
-            FindingOut(
-                id=row.id,
-                job_id=row.job_id,
-                repo_id=row.repo_id,
-                agent_name=row.agent_name,
-                type=row.type,
-                category=row.category,
-                severity=row.severity,
-                title=row.title,
-                description=row.description,
-                file_path=row.file_path,
-                line_start=row.line_start,
-                line_end=row.line_end,
-                evidence=row.evidence,
-                reproduction_scenario=row.reproduction_scenario,
-                recommendation=row.recommendation,
-                scanner_source=row.scanner_source,
-                rule_id=row.rule_id,
-                confidence=row.confidence,
-                status=row.status,
-                created_at=row.created_at,
-            )
-            for row in rows
-        ],
+        items=[_to_finding_out(row) for row in rows],
     )
 
 
@@ -282,27 +318,215 @@ def update_finding_status(
     db.add(finding)
     db.commit()
     db.refresh(finding)
-    return FindingOut(
-        id=finding.id,
-        job_id=finding.job_id,
-        repo_id=finding.repo_id,
-        agent_name=finding.agent_name,
-        type=finding.type,
-        category=finding.category,
-        severity=finding.severity,
-        title=finding.title,
-        description=finding.description,
-        file_path=finding.file_path,
-        line_start=finding.line_start,
-        line_end=finding.line_end,
-        evidence=finding.evidence,
-        reproduction_scenario=finding.reproduction_scenario,
-        recommendation=finding.recommendation,
-        scanner_source=finding.scanner_source,
-        rule_id=finding.rule_id,
-        confidence=finding.confidence,
-        status=finding.status,
-        created_at=finding.created_at,
+    return _to_finding_out(finding)
+
+
+@router.post("/analysis/{job_id}/review", response_model=CodeReviewResponse)
+async def run_or_fetch_code_review(
+    job_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> CodeReviewResponse:
+    """Run or retrieve maintainability, complexity, duplication, and style review recommendations."""
+    job = _get_owned_job(job_id, user, db)
+    existing = db.scalars(
+        select(Finding)
+        .where(Finding.job_id == job.id, Finding.type == "code_review")
+        .order_by(Finding.created_at.asc())
+    ).all()
+
+    if not existing:
+        file_rows = db.scalars(select(RepoFile).where(RepoFile.repo_id == job.repo_id)).all()
+        files_payload = [
+            {
+                "file_path": f.file_path,
+                "language": f.language,
+                "content_text": f.content_text,
+                "symbols_json": f.symbols_json,
+            }
+            for f in file_rows
+        ]
+        res = await run_code_review_agent(
+            {
+                "job_id": job.id,
+                "repo_id": job.repo_id,
+                "user_id": user.id,
+                "preferred_provider": user.preferred_provider,
+                "preferred_model": user.preferred_model,
+                "options": {"code_review": True},
+                "files": files_payload,
+                "static_signals": [],
+            }
+        )
+        review_run = db.scalar(
+            select(AgentRun).where(
+                AgentRun.job_id == job.id, AgentRun.agent_name == "code_review"
+            )
+        )
+        for item in res.get("findings", []):
+            db.add(
+                Finding(
+                    job_id=job.id,
+                    repo_id=job.repo_id,
+                    agent_run_id=review_run.id if review_run else None,
+                    agent_name="code_review",
+                    type="code_review",
+                    category=item["category"],
+                    severity=item["severity"],
+                    title=item["title"],
+                    description=item["description"],
+                    file_path=item["file_path"],
+                    line_start=item.get("line_start"),
+                    line_end=item.get("line_end"),
+                    evidence=item.get("evidence", ""),
+                    recommendation=item.get("recommendation", ""),
+                    scanner_source=item.get("scanner_source", "ast_review"),
+                    rule_id=item.get("rule_id"),
+                    confidence=float(item.get("confidence", 0.7)),
+                    status="needs_review",
+                )
+            )
+        db.commit()
+        existing = db.scalars(
+            select(Finding)
+            .where(Finding.job_id == job.id, Finding.type == "code_review")
+            .order_by(Finding.created_at.asc())
+        ).all()
+
+    review_run = db.scalar(
+        select(AgentRun).where(
+            AgentRun.job_id == job.id, AgentRun.agent_name == "code_review"
+        )
+    )
+    summary_text = (
+        review_run.current_activity
+        if review_run and review_run.current_activity
+        else f"Generated {len(existing)} maintainability and code quality recommendation(s)."
+    )
+
+    return CodeReviewResponse(
+        job_id=job.id,
+        summary=summary_text,
+        total_recommendations=len(existing),
+        recommendations=[_to_finding_out(r) for r in existing],
+    )
+
+
+@router.post("/analysis/{job_id}/generate-tests", response_model=TestSuggestionListResponse)
+async def generate_tests_for_job(
+    job_id: str,
+    payload: GenerateTestsRequest = GenerateTestsRequest(),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TestSuggestionListResponse:
+    """Generate syntax-validated pytest or JavaScript unit tests for selected or top functions."""
+    job = _get_owned_job(job_id, user, db)
+    file_rows = db.scalars(select(RepoFile).where(RepoFile.repo_id == job.repo_id)).all()
+
+    files_payload = [
+        {
+            "file_path": f.file_path,
+            "language": f.language,
+            "content_text": f.content_text,
+            "symbols_json": f.symbols_json,
+        }
+        for f in file_rows
+    ]
+
+    if payload.file_path:
+        files_payload = [f for f in files_payload if f["file_path"] == payload.file_path]
+        if not files_payload:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"code": "FILE_NOT_FOUND", "message": "Selected file was not found in repository."},
+            )
+
+    targets = select_testable_targets(files_payload, max_targets=12)
+    if payload.function_name:
+        targets = [t for t in targets if t[2]["name"] == payload.function_name]
+    targets = targets[:4]
+
+    if not targets:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "NO_TESTABLE_TARGETS",
+                "message": "No matching testable Python or JavaScript functions were found.",
+            },
+        )
+
+    generated: List[AgentGeneratedTestItem] = []
+    llm = LLMProvider()
+    context = wrap_untrusted_files(files_payload, max_chars=10000)
+    prompt = (
+        "Generate focused unit tests for:\n"
+        + "\n".join(
+            f"- {fp} ({lang}): {fn['name']}({', '.join(fn.get('args', []))})"
+            for fp, lang, fn in targets
+        )
+        + f"\n\n{context}"
+    )
+    llm_res = await llm.generate(
+        system_prompt=TEST_ARCHITECT_SYSTEM,
+        user_prompt=prompt,
+        preferred_provider=user.preferred_provider,
+        preferred_model=user.preferred_model,
+    )
+    if llm_res.used_live_llm and llm_res.content:
+        parsed = extract_json_object(llm_res.content)
+        if parsed and isinstance(parsed.get("tests"), list):
+            for raw in parsed["tests"]:
+                if not isinstance(raw, dict):
+                    continue
+                lang = str(raw.get("language") or targets[0][1])
+                code = str(raw.get("test_code") or "")
+                v_status, v_err = validate_generated_test_syntax(code, lang)
+                generated.append(
+                    AgentGeneratedTestItem(
+                        file_path=str(raw.get("file_path") or targets[0][0]),
+                        function_name=str(raw.get("function_name") or targets[0][2]["name"]),
+                        framework=raw.get("framework") or ("pytest" if lang == "python" else "vitest"),
+                        language=lang if lang in ("python", "javascript", "typescript") else "python",
+                        test_code=code,
+                        test_plan=raw.get("test_plan") or {},
+                        edge_cases=[str(x) for x in (raw.get("edge_cases") or [])],
+                        validation_status=v_status,
+                        validation_error=v_err,
+                    )
+                )
+
+    if not generated:
+        for fp, lang, fn in targets:
+            if lang == "python":
+                generated.append(_build_deterministic_python_test(fp, fn))
+            else:
+                generated.append(_build_deterministic_js_test(fp, fn))
+
+    created_rows: List[TestSuggestion] = []
+    for item in generated:
+        row = TestSuggestion(
+            repo_id=job.repo_id,
+            job_id=job.id,
+            file_path=item.file_path,
+            function_name=item.function_name,
+            framework=item.framework,
+            language=item.language,
+            test_code=item.test_code,
+            test_plan_json=item.test_plan,
+            edge_cases_json=item.edge_cases,
+            validation_status=item.validation_status,
+            validation_error=item.validation_error,
+        )
+        db.add(row)
+        created_rows.append(row)
+    db.commit()
+    for row in created_rows:
+        db.refresh(row)
+
+    return TestSuggestionListResponse(
+        job_id=job.id,
+        total=len(created_rows),
+        items=[_to_test_out(r) for r in created_rows],
     )
 
 
@@ -322,23 +546,133 @@ def list_job_tests(
     return TestSuggestionListResponse(
         job_id=job_id,
         total=len(rows),
-        items=[
-            TestSuggestionOut(
-                id=r.id,
-                repo_id=r.repo_id,
-                job_id=r.job_id,
-                finding_id=r.finding_id,
-                file_path=r.file_path,
-                function_name=r.function_name,
-                framework=r.framework,
-                language=r.language,
-                test_code=r.test_code,
-                test_plan=r.test_plan_json or {},
-                edge_cases=r.edge_cases_json or [],
-                validation_status=r.validation_status,
-                validation_error=r.validation_error,
-                created_at=r.created_at,
+        items=[_to_test_out(r) for r in rows],
+    )
+
+
+@router.get("/repositories/{repo_id}/architecture", response_model=ArchitectureResponse)
+def get_repository_architecture(
+    repo: Repository = Depends(get_owned_repository),
+) -> ArchitectureResponse:
+    """Return architecture overview, AST code summary, and NetworkX dependency summary."""
+    arch = repo.architecture_json or {}
+    return ArchitectureResponse(
+        repository_id=repo.id,
+        owner=repo.owner,
+        name=repo.name,
+        branch=repo.branch,
+        architecture=arch.get("agent_architecture") or {},
+        code_summary=arch.get("code_summary") or {},
+        dependency_summary=arch.get("dependency_summary") or {},
+    )
+
+
+@router.get("/repositories/{repo_id}/report")
+def get_repository_report(
+    format: str = Query(default="json", pattern="^(json|markdown)$"),
+    job_id: Optional[str] = Query(default=None),
+    repo: Repository = Depends(get_owned_repository),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Retrieve or export a complete JSON or Markdown repository intelligence report."""
+    job: Optional[AnalysisJob] = None
+    if job_id:
+        job = db.get(AnalysisJob, job_id)
+        if job is None or job.repo_id != repo.id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"code": "JOB_NOT_FOUND", "message": "Analysis job not found for repository."},
             )
-            for r in rows
-        ],
+
+    report = build_repository_report(repo, db, job=job)
+    if format == "markdown":
+        md = render_report_markdown(report)
+        return Response(
+            content=md,
+            media_type="text/markdown; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="{repo.owner}-{repo.name}-report.md"'
+            },
+        )
+    return JSONResponse(content=report)
+
+
+@router.get("/analytics/summary", response_model=AnalyticsSummaryResponse)
+def get_analytics_summary(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> AnalyticsSummaryResponse:
+    """Aggregate real persisted metrics across the signed-in user's repositories and jobs."""
+    repos = db.scalars(select(Repository).where(Repository.user_id == user.id)).all()
+    repo_map = {r.id: f"{r.owner}/{r.name}" for r in repos}
+    jobs = db.scalars(
+        select(AnalysisJob)
+        .where(AnalysisJob.user_id == user.id)
+        .order_by(AnalysisJob.created_at.desc())
+    ).all()
+    job_ids = [j.id for j in jobs]
+
+    findings: List[Finding] = []
+    tests_count = 0
+    if job_ids:
+        findings = list(
+            db.scalars(select(Finding).where(Finding.job_id.in_(job_ids))).all()
+        )
+        tests_count = int(
+            db.scalar(
+                select(func.count(TestSuggestion.id)).where(TestSuggestion.job_id.in_(job_ids))
+            )
+            or 0
+        )
+
+    sev_breakdown: Dict[str, int] = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
+    cat_breakdown: Dict[str, int] = {}
+    open_bugs = 0
+    sec_count = 0
+    rev_count = 0
+
+    for f in findings:
+        sev_breakdown[f.severity] = sev_breakdown.get(f.severity, 0) + 1
+        cat_breakdown[f.category] = cat_breakdown.get(f.category, 0) + 1
+        if f.type in ("bug", "parser_warning") and f.status not in ("resolved", "false_positive"):
+            open_bugs += 1
+        if f.type == "security":
+            sec_count += 1
+        if f.type == "code_review":
+            rev_count += 1
+
+    recent_jobs: List[Dict[str, Any]] = []
+    for j in jobs[:12]:
+        duration_sec = None
+        if j.started_at and j.completed_at:
+            duration_sec = round((j.completed_at - j.started_at).total_seconds(), 2)
+        recent_jobs.append(
+            {
+                "id": j.id,
+                "repo_id": j.repo_id,
+                "repository": repo_map.get(j.repo_id, j.repo_id),
+                "status": j.status,
+                "provider_used": j.provider_used,
+                "total_findings": (j.summary_json or {}).get("total_findings", 0),
+                "duration_seconds": duration_sec,
+                "created_at": j.created_at.isoformat(),
+            }
+        )
+
+    return AnalyticsSummaryResponse(
+        total_repositories=len(repos),
+        indexed_repositories=sum(1 for r in repos if r.indexing_status == "indexed"),
+        total_indexed_files=sum(r.file_count for r in repos),
+        total_jobs=len(jobs),
+        completed_jobs=sum(
+            1 for j in jobs if j.status in ("completed", "completed_with_warnings")
+        ),
+        total_findings=len(findings),
+        open_bug_findings=open_bugs,
+        security_findings=sec_count,
+        code_review_findings=rev_count,
+        test_suggestions_count=tests_count,
+        severity_breakdown=sev_breakdown,
+        category_breakdown=cat_breakdown,
+        recent_jobs=recent_jobs,
     )
