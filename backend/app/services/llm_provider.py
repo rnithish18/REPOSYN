@@ -1,0 +1,191 @@
+"""Configurable LLM inference service supporting Groq, local Ollama, and transparent fallback."""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+from typing import Optional
+
+from groq import AsyncGroq
+import httpx
+
+from app.core.config import get_settings
+from app.core.logging import get_logger
+from app.core.redaction import redact_secrets
+
+logger = get_logger("llm_provider")
+
+
+@dataclass
+class LLMGenerationResult:
+    content: Optional[str]
+    provider_used: str
+    model_used: Optional[str]
+    used_live_llm: bool
+    notice: Optional[str] = None
+
+
+class LLMProvider:
+    """Unified async LLM abstraction with provider fallback, timeouts, and secret redaction."""
+
+    async def generate(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        preferred_provider: str = "auto",
+        preferred_model: Optional[str] = None,
+        temperature: float = 0.15,
+        max_tokens: int = 1600,
+        timeout_seconds: Optional[float] = None,
+    ) -> LLMGenerationResult:
+        settings = get_settings()
+        timeout = timeout_seconds or float(settings.agent_timeout_seconds)
+
+        # Always redact accidental secrets before sending prompts externally or locally
+        safe_system = redact_secrets(system_prompt)
+        safe_user = redact_secrets(user_prompt)
+
+        groq_key = settings.groq_api_key.strip()
+        groq_model = (preferred_model or "").strip() or settings.effective_groq_model
+        ollama_model = (preferred_model or "").strip() or settings.ollama_model
+
+        providers_to_try = []
+        if preferred_provider == "groq":
+            providers_to_try = ["groq", "ollama"]
+        elif preferred_provider == "ollama":
+            providers_to_try = ["ollama"]
+        else:
+            if groq_key:
+                providers_to_try.append("groq")
+            providers_to_try.append("ollama")
+
+        last_error: Optional[str] = None
+
+        for provider in providers_to_try:
+            if provider == "groq":
+                if not groq_key:
+                    last_error = "GROQ_API_KEY is not configured."
+                    continue
+                res = await self._call_groq(
+                    api_key=groq_key,
+                    model=groq_model,
+                    system_prompt=safe_system,
+                    user_prompt=safe_user,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    timeout=timeout,
+                )
+                if res.used_live_llm:
+                    return res
+                last_error = res.notice
+
+            elif provider == "ollama":
+                res = await self._call_ollama(
+                    base_url=settings.ollama_base_url,
+                    model=ollama_model,
+                    system_prompt=safe_system,
+                    user_prompt=safe_user,
+                    temperature=temperature,
+                    timeout=min(timeout, 25.0),
+                )
+                if res.used_live_llm:
+                    return res
+                last_error = res.notice
+
+        return LLMGenerationResult(
+            content=None,
+            provider_used="deterministic_only",
+            model_used=None,
+            used_live_llm=False,
+            notice=last_error
+            or "No live LLM provider is configured. Set GROQ_API_KEY in .env or run Ollama locally for LLM synthesis.",
+        )
+
+    async def _call_groq(
+        self,
+        *,
+        api_key: str,
+        model: str,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float,
+        max_tokens: int,
+        timeout: float,
+    ) -> LLMGenerationResult:
+        for attempt in range(2):
+            try:
+                client = AsyncGroq(api_key=api_key, timeout=timeout)
+                completion = await client.chat.completions.create(
+                    model=model,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                )
+                text = (completion.choices[0].message.content or "").strip()
+                if text:
+                    return LLMGenerationResult(
+                        content=redact_secrets(text, [api_key]),
+                        provider_used="groq",
+                        model_used=model,
+                        used_live_llm=True,
+                    )
+            except Exception as exc:
+                logger.warning(
+                    "Groq inference attempt=%d failed (%s)", attempt + 1, type(exc).__name__
+                )
+                if attempt == 0:
+                    await asyncio.sleep(0.6)
+        return LLMGenerationResult(
+            content=None,
+            provider_used="deterministic_only",
+            model_used=None,
+            used_live_llm=False,
+            notice="Groq inference could not be reached or failed.",
+        )
+
+    async def _call_ollama(
+        self,
+        *,
+        base_url: str,
+        model: str,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float,
+        timeout: float,
+    ) -> LLMGenerationResult:
+        endpoint = f"{base_url.rstrip('/')}/api/chat"
+        payload = {
+            "model": model,
+            "stream": False,
+            "options": {"temperature": temperature},
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                resp = await client.post(endpoint, json=payload)
+            if resp.status_code == 200:
+                data = resp.json()
+                text = ((data.get("message") or {}).get("content") or "").strip()
+                if text:
+                    return LLMGenerationResult(
+                        content=redact_secrets(text),
+                        provider_used="ollama",
+                        model_used=model,
+                        used_live_llm=True,
+                    )
+        except Exception as exc:
+            logger.info("Ollama local inference unavailable (%s)", type(exc).__name__)
+        return LLMGenerationResult(
+            content=None,
+            provider_used="deterministic_only",
+            model_used=None,
+            used_live_llm=False,
+            notice="Neither Groq API key nor local Ollama is available.",
+        )

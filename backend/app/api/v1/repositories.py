@@ -19,6 +19,7 @@ from app.ingestion.github import (
     validate_github_url,
 )
 from app.ingestion.repository_loader import run_repository_indexing_sync
+from app.indexing.vector_store import delete_repository_vectors
 from app.models import DependencyEdge, RepoFile, Repository, User
 from app.schemas.repository import (
     ConnectRepositoryRequest,
@@ -430,6 +431,7 @@ def delete_repository(
     repo: Repository = Depends(get_owned_repository),
     db: Session = Depends(get_db),
 ) -> None:
-    """Disconnect and delete an owned repository along with its indexed metadata."""
+    """Disconnect and delete an owned repository along with its indexed metadata and vectors."""
+    delete_repository_vectors(repo.id)
     db.delete(repo)
     db.commit()

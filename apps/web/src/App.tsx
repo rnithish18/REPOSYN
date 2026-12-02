@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Layout } from "./components/Layout";
 import { AuthPage } from "./pages/AuthPage";
+import { ChatPage } from "./pages/ChatPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DemoPage } from "./pages/DemoPage";
 import { ExplorerPage } from "./pages/ExplorerPage";
@@ -95,16 +96,7 @@ export function AppRoutes() {
             />
           }
         />
-        <Route
-          path="/chat"
-          element={
-            <PlaceholderWorkspacePage
-              title="Repository Chatbot"
-              phase="PHASE 4"
-              description="Ask architecture and implementation questions grounded in ChromaDB vector retrieval with exact file and line citations."
-            />
-          }
-        />
+        <Route path="/chat" element={<ChatPage />} />
         <Route
           path="/analytics"
           element={

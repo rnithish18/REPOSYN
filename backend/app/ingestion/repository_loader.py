@@ -19,7 +19,9 @@ from app.ingestion.file_filter import (
     filter_repository_tree,
 )
 from app.ingestion.github import GitHubClient, GitHubIntegrationError
-from app.models import DependencyEdge, RepoFile, Repository, User
+from app.indexing.chunker import ChunkRecord, chunk_source_file
+from app.indexing.vector_store import upsert_repository_chunks
+from app.models import CodeChunk, DependencyEdge, RepoFile, Repository, User
 from app.parsing.dependency_graph import build_dependency_graph
 from app.parsing.service import parse_source_file, summarize_repository_code
 
@@ -67,6 +69,7 @@ def persist_parsed_files_and_graph(
     settings = get_settings()
     skipped_map = dict(skipped_counts or {})
 
+    db.execute(delete(CodeChunk).where(CodeChunk.repo_id == repo.id))
     db.execute(delete(DependencyEdge).where(DependencyEdge.repo_id == repo.id))
     db.execute(delete(RepoFile).where(RepoFile.repo_id == repo.id))
     db.flush()
@@ -74,6 +77,7 @@ def persist_parsed_files_and_graph(
     total_bytes = 0
     language_counts: Dict[str, int] = {}
     parsed_records: List[Tuple[str, str, Optional[Dict[str, Any]]]] = []
+    all_chunks: List[ChunkRecord] = []
     now = utc_now()
 
     for file_path, language, content_text in files_payload:
@@ -90,19 +94,46 @@ def persist_parsed_files_and_graph(
         symbols = parse_source_file(file_path, language, content_text)
         parsed_records.append((file_path, language, symbols))
 
-        db.add(
-            RepoFile(
-                repo_id=repo.id,
-                file_path=file_path,
-                language=language,
-                content_hash=content_hash,
-                size_bytes=size_bytes,
-                line_count=line_count,
-                content_text=content_text,
-                symbols_json=symbols,
-                indexed_at=now,
-            )
+        repo_file = RepoFile(
+            repo_id=repo.id,
+            file_path=file_path,
+            language=language,
+            content_hash=content_hash,
+            size_bytes=size_bytes,
+            line_count=line_count,
+            content_text=content_text,
+            symbols_json=symbols,
+            indexed_at=now,
         )
+        db.add(repo_file)
+        db.flush()
+
+        file_chunks = chunk_source_file(
+            repo_id=repo.id,
+            branch=repo.branch,
+            file_path=file_path,
+            language=language,
+            content=content_text,
+            symbols=symbols,
+        )
+        for ch in file_chunks:
+            all_chunks.append(ch)
+            db.add(
+                CodeChunk(
+                    file_id=repo_file.id,
+                    repo_id=repo.id,
+                    chunk_text=ch.chunk_text,
+                    embedding_id=ch.embedding_id,
+                    symbol_name=ch.symbol_name,
+                    symbol_type=ch.symbol_type,
+                    language=ch.language,
+                    line_start=ch.line_start,
+                    line_end=ch.line_end,
+                    content_hash=ch.content_hash,
+                )
+            )
+
+    vector_count = upsert_repository_chunks(repo.id, all_chunks)
 
     graph_data = build_dependency_graph(parsed_records)
     for edge in graph_data["edges"]:
@@ -137,6 +168,7 @@ def persist_parsed_files_and_graph(
         "language_breakdown": language_counts,
         "tree_truncated": tree_truncated,
         "total_bytes": total_bytes,
+        "chunk_count": vector_count,
     }
     existing_arch["code_summary"] = code_summary
     existing_arch["dependency_summary"] = {

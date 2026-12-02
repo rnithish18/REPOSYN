@@ -199,6 +199,35 @@ export interface DependencyGraphResponse {
   };
 }
 
+export interface ChatCitation {
+  file_path: string;
+  line_start: number;
+  line_end: number;
+  symbol: string;
+  score: number;
+  snippet: string;
+}
+
+export interface ChatAskResponse {
+  repository_id: string;
+  answer: string;
+  citations: ChatCitation[];
+  sufficient_evidence: boolean;
+  provider_used: string;
+  model_used: string | null;
+  notice: string | null;
+  message_id: string;
+}
+
+export interface ChatMessageItem {
+  id: string;
+  role: "user" | "assistant" | string;
+  message: string;
+  citations: ChatCitation[];
+  provider_used: string;
+  created_at: string;
+}
+
 export interface ApiErrorShape {
   error?: {
     code?: string;

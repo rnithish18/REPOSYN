@@ -4,6 +4,14 @@ All notable changes to REPOSYN are documented in this file.
 
 ## [Unreleased]
 
+### Phase 4 — RAG Pipeline & Grounded Repository Chatbot (Completed)
+- Added syntax-aware semantic code chunker (`backend/app/indexing/chunker.py`) preserving symbol names, exact line spans, SHA-256 content hashes, and secret redaction.
+- Implemented embedding generator (`backend/app/indexing/embeddings.py`) supporting Sentence Transformers (`all-MiniLM-L6-v2`) with deterministic offline fallback and identifier tokenization.
+- Added ChromaDB persistent vector store (`backend/app/indexing/vector_store.py`) with repository-isolated hybrid vector + keyword retrieval.
+- Implemented unified `LLMProvider` (`backend/app/services/llm_provider.py`) supporting Groq API, local Ollama fallback, and transparent retrieval-only mode.
+- Added grounded chatbot service (`backend/app/services/chat_service.py`) and `/api/v1/repositories/{id}/chat` endpoints with untrusted-context delimiting, insufficient-evidence detection, clickable citations, and PostgreSQL `chat_history` persistence.
+- Built `apps/web/src/pages/ChatPage.tsx` and verified with backend `pytest` (`15/15`) and frontend `vitest` (`3/3`) + Vite build.
+
 ### Phase 3 — Code Parsing & Dependency Intelligence (Completed)
 - Added Python AST parser (`backend/app/parsing/python_parser.py`) extracting classes, methods, functions, args, decorators, imports, complexity scores, and syntax error warnings.
 - Added Tree-sitter JavaScript/JSX parser (`backend/app/parsing/javascript_parser.py`) extracting classes, methods, functions, arrow functions, ESM/CommonJS imports, exports, complexity, and syntax error warnings.

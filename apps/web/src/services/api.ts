@@ -1,6 +1,8 @@
 import axios, { AxiosError } from "axios";
 import type {
   ApiErrorShape,
+  ChatAskResponse,
+  ChatMessageItem,
   DependencyGraphResponse,
   HealthResponse,
   ProviderSettingsResponse,
@@ -163,6 +165,27 @@ export const fetchRepositoryDependencies = async (
     `/repositories/${repoId}/dependencies`
   );
   return response.data;
+};
+
+export const askRepositoryChat = async (
+  repoId: string,
+  question: string
+): Promise<ChatAskResponse> => {
+  const response = await api.post<ChatAskResponse>(`/repositories/${repoId}/chat`, {
+    question,
+  });
+  return response.data;
+};
+
+export const fetchRepositoryChatHistory = async (
+  repoId: string
+): Promise<{ repository_id: string; items: ChatMessageItem[] }> => {
+  const response = await api.get(`/repositories/${repoId}/chat`);
+  return response.data;
+};
+
+export const clearRepositoryChatHistory = async (repoId: string): Promise<void> => {
+  await api.delete(`/repositories/${repoId}/chat`);
 };
 
 export const deleteRepository = async (repoId: string): Promise<void> => {
