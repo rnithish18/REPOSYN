@@ -1,0 +1,1 @@
+"""Sample fixtures package."""

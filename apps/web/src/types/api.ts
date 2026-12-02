@@ -309,6 +309,49 @@ export interface TestSuggestionItem {
   created_at: string;
 }
 
+export interface SymbolSearchEntry {
+  file_path: string;
+  language: string;
+  kind: string;
+  name: string;
+  line_start: number;
+  line_end: number;
+  complexity: number | null;
+  args: string[];
+}
+
+export interface CodeReviewResponse {
+  job_id: string;
+  summary: string;
+  total_recommendations: number;
+  recommendations: FindingItem[];
+}
+
+export interface AnalyticsSummary {
+  total_repositories: number;
+  indexed_repositories: number;
+  total_indexed_files: number;
+  total_jobs: number;
+  completed_jobs: number;
+  total_findings: number;
+  open_bug_findings: number;
+  security_findings: number;
+  code_review_findings: number;
+  test_suggestions_count: number;
+  severity_breakdown: Record<string, number>;
+  category_breakdown: Record<string, number>;
+  recent_jobs: Array<{
+    id: string;
+    repo_id: string;
+    repository: string;
+    status: string;
+    provider_used: string;
+    total_findings: number;
+    duration_seconds: number | null;
+    created_at: string;
+  }>;
+}
+
 export interface ApiErrorShape {
   error?: {
     code?: string;

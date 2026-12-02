@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import {
   Activity,
   AlertCircle,
+  Beaker,
   Bot,
   Bug,
   CheckCircle2,
@@ -14,6 +15,7 @@ import {
   FolderGit2,
   GitBranch,
   HardDrive,
+  Play,
   Plus,
   RefreshCw,
   ShieldAlert,
@@ -22,10 +24,13 @@ import {
 import {
   checkBackend,
   connectRepository,
+  connectSampleRepository,
   deleteRepository,
   extractApiError,
+  fetchAnalyticsSummary,
   fetchRepositories,
   indexRepository,
+  startRepositoryAnalysis,
 } from "../services/api";
 import { useAuthStore } from "../store/authStore";
 import type { Repository } from "../types/api";
@@ -33,8 +38,11 @@ import type { Repository } from "../types/api";
 function statusBadgeClass(status: string): string {
   switch (status) {
     case "indexed":
+    case "completed":
       return "bg-[#c7ff35]/15 border-[#c7ff35]/40 text-[#c7ff35]";
     case "indexing":
+    case "running":
+    case "queued":
       return "bg-[#ff7a18]/15 border-[#ff7a18]/40 text-[#ff7a18]";
     case "failed":
       return "bg-red-500/15 border-red-500/40 text-red-400";
@@ -46,7 +54,7 @@ function statusBadgeClass(status: string): string {
 export const DashboardPage: React.FC = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { setSelectedRepoId } = useAuthStore();
+  const { setSelectedRepoId, setActiveJobId } = useAuthStore();
 
   const [repoUrl, setRepoUrl] = useState("");
   const [branch, setBranch] = useState("");
@@ -67,6 +75,12 @@ export const DashboardPage: React.FC = () => {
     },
   });
 
+  const analyticsQuery = useQuery({
+    queryKey: ["analytics-summary"],
+    queryFn: fetchAnalyticsSummary,
+    retry: 1,
+  });
+
   const connectMutation = useMutation({
     mutationFn: connectRepository,
     onSuccess: (repo) => {
@@ -75,13 +89,26 @@ export const DashboardPage: React.FC = () => {
       setSelectedRepoId(repo.id);
       setFeedback({
         type: "ok",
-        text: `Connected ${repo.owner}/${repo.name} (${repo.branch}). Click Index to retrieve and analyze files.`,
+        text: `Connected ${repo.owner}/${repo.name} (${repo.branch}). Click Index Files to retrieve and parse source code.`,
       });
       queryClient.invalidateQueries({ queryKey: ["repositories"] });
+      queryClient.invalidateQueries({ queryKey: ["analytics-summary"] });
     },
-    onError: (err) => {
-      setFeedback({ type: "err", text: extractApiError(err) });
+    onError: (err) => setFeedback({ type: "err", text: extractApiError(err) }),
+  });
+
+  const sampleMutation = useMutation({
+    mutationFn: connectSampleRepository,
+    onSuccess: (repo) => {
+      setSelectedRepoId(repo.id);
+      setFeedback({
+        type: "ok",
+        text: `Sample fixture repository "${repo.owner}/${repo.name}" indexed (${repo.file_count} files). You can now run the 5-agent analysis.`,
+      });
+      queryClient.invalidateQueries({ queryKey: ["repositories"] });
+      queryClient.invalidateQueries({ queryKey: ["analytics-summary"] });
     },
+    onError: (err) => setFeedback({ type: "err", text: extractApiError(err) }),
   });
 
   const indexMutation = useMutation({
@@ -89,20 +116,29 @@ export const DashboardPage: React.FC = () => {
     onSuccess: (res) => {
       setFeedback({ type: "ok", text: res.message });
       queryClient.invalidateQueries({ queryKey: ["repositories"] });
+      queryClient.invalidateQueries({ queryKey: ["analytics-summary"] });
     },
-    onError: (err) => {
-      setFeedback({ type: "err", text: extractApiError(err) });
+    onError: (err) => setFeedback({ type: "err", text: extractApiError(err) }),
+  });
+
+  const analyzeMutation = useMutation({
+    mutationFn: (repoId: string) => startRepositoryAnalysis(repoId),
+    onSuccess: (res) => {
+      setSelectedRepoId(res.repository_id);
+      setActiveJobId(res.job_id);
+      queryClient.invalidateQueries({ queryKey: ["analytics-summary"] });
+      navigate("/agents");
     },
+    onError: (err) => setFeedback({ type: "err", text: extractApiError(err) }),
   });
 
   const deleteMutation = useMutation({
     mutationFn: deleteRepository,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["repositories"] });
+      queryClient.invalidateQueries({ queryKey: ["analytics-summary"] });
     },
-    onError: (err) => {
-      setFeedback({ type: "err", text: extractApiError(err) });
-    },
+    onError: (err) => setFeedback({ type: "err", text: extractApiError(err) }),
   });
 
   const handleConnect = (e: React.FormEvent) => {
@@ -115,17 +151,18 @@ export const DashboardPage: React.FC = () => {
   };
 
   const repos: Repository[] = reposQuery.data?.items ?? [];
-  const totalFiles = repos.reduce((sum, r) => sum + (r.file_count || 0), 0);
-  const indexedCount = repos.filter((r) => r.indexing_status === "indexed").length;
+  const analytics = analyticsQuery.data;
+  const totalFiles = analytics?.total_indexed_files ?? repos.reduce((sum, r) => sum + (r.file_count || 0), 0);
+  const indexedCount = analytics?.indexed_repositories ?? repos.filter((r) => r.indexing_status === "indexed").length;
   const health = healthQuery.data;
 
   const statCards = [
-    { label: "Connected Repositories", value: String(repos.length), icon: GitBranch, note: `${indexedCount} indexed` },
-    { label: "Indexed Files", value: String(totalFiles), icon: FileCode2, note: "Python, JS, TS & configs" },
-    { label: "Completed Jobs", value: "0", icon: Bot, note: "Analysis pipeline arrives in Phase 5–6" },
-    { label: "Open Bug Findings", value: "0", icon: Bug, note: "Run analysis after indexing" },
-    { label: "Security Findings", value: "0", icon: ShieldAlert, note: "Run analysis after indexing" },
-    { label: "Test Suggestions", value: "0", icon: FlaskConical, note: "Run analysis after indexing" },
+    { label: "Connected Repositories", value: String(analytics?.total_repositories ?? repos.length), icon: GitBranch, note: `${indexedCount} indexed` },
+    { label: "Indexed Files", value: String(totalFiles), icon: FileCode2, note: "AST & Tree-sitter parsed" },
+    { label: "Completed Jobs", value: String(analytics?.completed_jobs ?? 0), icon: Bot, note: `${analytics?.total_jobs ?? 0} total runs` },
+    { label: "Open Bug Findings", value: String(analytics?.open_bug_findings ?? 0), icon: Bug, note: "Click Bug Analysis to triage" },
+    { label: "Security Findings", value: String(analytics?.security_findings ?? 0), icon: ShieldAlert, note: "Secrets redacted automatically" },
+    { label: "Test Suggestions", value: String(analytics?.test_suggestions_count ?? 0), icon: FlaskConical, note: "Syntax-validated suites" },
   ];
 
   return (
@@ -134,20 +171,32 @@ export const DashboardPage: React.FC = () => {
         <div>
           <h1 className="font-display text-2xl font-bold text-white">Workspace Overview</h1>
           <p className="mt-1 text-sm text-[#aab2b9]">
-            Connect GitHub repositories, inspect filtered file trees, and monitor backend health.
+            Live repository counts, backend diagnostics, static scanner readiness, and recent analysis jobs.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            healthQuery.refetch();
-            reposQuery.refetch();
-          }}
-          className="px-3.5 py-2 rounded-lg bg-[#11161c] border border-[#222933] hover:border-[#323c4a] text-xs font-medium text-[#aab2b9] hover:text-white inline-flex items-center gap-2 transition-colors self-start"
-        >
-          <RefreshCw size={14} className={healthQuery.isFetching || reposQuery.isFetching ? "animate-spin" : ""} />
-          <span>Refresh</span>
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            disabled={sampleMutation.isPending}
+            onClick={() => sampleMutation.mutate()}
+            className="px-3.5 py-2 rounded-lg bg-[#141a21] border border-[#222933] hover:border-[#c7ff35]/60 text-xs font-medium text-[#c7ff35] inline-flex items-center gap-2 transition-colors"
+          >
+            <Beaker size={14} />
+            <span>{sampleMutation.isPending ? "Loading Sample..." : "Load Sample Fixture"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              healthQuery.refetch();
+              reposQuery.refetch();
+              analyticsQuery.refetch();
+            }}
+            className="px-3.5 py-2 rounded-lg bg-[#11161c] border border-[#222933] hover:border-[#323c4a] text-xs font-medium text-[#aab2b9] hover:text-white inline-flex items-center gap-2 transition-colors"
+          >
+            <RefreshCw size={14} className={healthQuery.isFetching || reposQuery.isFetching ? "animate-spin" : ""} />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {/* Live Backend Connectivity Banner */}
@@ -189,7 +238,7 @@ export const DashboardPage: React.FC = () => {
                 {healthQuery.isError
                   ? extractApiError(healthQuery.error)
                   : health
-                  ? `API v${health.version} • Environment: ${health.environment} • Inference mode: ${health.inference.mode}`
+                  ? `API v${health.version} • Environment: ${health.environment} • Inference: ${health.inference.mode}`
                   : "Checking FastAPI /api/v1/health endpoint..."}
               </p>
             </div>
@@ -236,7 +285,7 @@ export const DashboardPage: React.FC = () => {
             type="text"
             value={branch}
             onChange={(e) => setBranch(e.target.value)}
-            placeholder="Branch (optional, defaults to repo default)"
+            placeholder="Branch (optional)"
             className="md:col-span-3 px-3.5 py-2.5 rounded-lg bg-[#090b0d] border border-[#222933] text-sm text-white placeholder-[#6f7883] focus:outline-none focus:border-[#ff7a18]"
           />
           <button
@@ -284,93 +333,148 @@ export const DashboardPage: React.FC = () => {
         })}
       </section>
 
-      {/* Connected Repositories List */}
-      <section className="rounded-xl bg-[#0f1318] border border-[#222933] overflow-hidden">
-        <div className="px-5 py-4 border-b border-[#222933] flex items-center justify-between">
-          <h2 className="font-display text-base font-semibold text-white">
-            Connected Repositories
-          </h2>
-          <span className="text-xs font-mono-code text-[#6f7883]">{repos.length} total</span>
-        </div>
-
-        {repos.length === 0 ? (
-          <div className="p-8 text-center">
-            <GitBranch size={26} className="mx-auto text-[#ff7a18] mb-3" />
-            <p className="text-sm font-medium text-white">No repositories connected yet</p>
-            <p className="mt-1 text-xs text-[#aab2b9]">
-              Enter any public GitHub repository URL above (or add a GitHub token in Settings for private repositories).
-            </p>
+      {/* Connected Repositories & Recent Activity */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <section className="lg:col-span-8 rounded-xl bg-[#0f1318] border border-[#222933] overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#222933] flex items-center justify-between">
+            <h2 className="font-display text-base font-semibold text-white">
+              Connected Repositories
+            </h2>
+            <span className="text-xs font-mono-code text-[#6f7883]">{repos.length} total</span>
           </div>
-        ) : (
-          <div className="divide-y divide-[#222933]">
-            {repos.map((repo) => (
-              <div
-                key={repo.id}
-                className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[#12171e] transition-colors"
-              >
-                <div className="space-y-1.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="font-semibold text-white text-sm">
-                      {repo.owner}/{repo.name}
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-[#151b22] border border-[#222933] text-[11px] font-mono-code text-[#aab2b9]">
-                      {repo.branch}
+
+          {repos.length === 0 ? (
+            <div className="p-8 text-center">
+              <GitBranch size={26} className="mx-auto text-[#ff7a18] mb-3" />
+              <p className="text-sm font-medium text-white">No repositories connected yet</p>
+              <p className="mt-1 text-xs text-[#aab2b9]">
+                Connect any GitHub repository URL above or click Load Sample Fixture to try REPOSYN offline.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-[#222933]">
+              {repos.map((repo) => (
+                <div
+                  key={repo.id}
+                  className="p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4 hover:bg-[#12171e] transition-colors"
+                >
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-white text-sm">
+                        {repo.owner}/{repo.name}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-[#151b22] border border-[#222933] text-[11px] font-mono-code text-[#aab2b9]">
+                        {repo.branch}
+                      </span>
+                      {repo.source_type === "sample_fixture" && (
+                        <span className="px-2 py-0.5 rounded bg-[#151b22] border border-[#323c4a] text-[10px] font-mono-code text-[#c7ff35]">
+                          SAMPLE FIXTURE
+                        </span>
+                      )}
+                      <span
+                        className={`px-2 py-0.5 rounded border text-[11px] font-mono-code uppercase ${statusBadgeClass(
+                          repo.indexing_status
+                        )}`}
+                      >
+                        {repo.indexing_status}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-3 text-xs text-[#aab2b9] font-mono-code">
+                      <span>{repo.file_count} files</span>
+                      <span>{repo.skipped_file_count} skipped</span>
+                      <span>{(repo.total_bytes / 1024).toFixed(1)} KB</span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={repo.indexing_status === "indexing" || indexMutation.isPending}
+                      onClick={() => indexMutation.mutate(repo.id)}
+                      className="px-3 py-1.5 rounded-lg bg-[#141a21] border border-[#222933] hover:border-[#ff7a18]/60 text-xs font-medium text-white transition-colors"
+                    >
+                      {repo.indexing_status === "indexing" ? "Indexing..." : "Index"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={repo.indexing_status !== "indexed" || analyzeMutation.isPending}
+                      onClick={() => analyzeMutation.mutate(repo.id)}
+                      className="px-3 py-1.5 rounded-lg bg-[#ff7a18] hover:bg-[#ff8c38] disabled:opacity-50 text-[#090b0d] text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+                    >
+                      <Play size={12} />
+                      <span>Analyze</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedRepoId(repo.id);
+                        navigate("/explorer");
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#151b22] border border-[#222933] hover:border-[#c7ff35]/60 text-xs font-medium text-[#c7ff35] transition-colors"
+                    >
+                      Explore
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteMutation.mutate(repo.id)}
+                      aria-label={`Delete ${repo.owner}/${repo.name}`}
+                      className="p-1.5 rounded-lg border border-[#222933] text-[#6f7883] hover:text-red-400"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Recent Scans */}
+        <section className="lg:col-span-4 rounded-xl bg-[#0f1318] border border-[#222933] overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#222933]">
+            <h2 className="font-display text-base font-semibold text-white">Recent Scans</h2>
+          </div>
+          {!analytics || analytics.recent_jobs.length === 0 ? (
+            <div className="p-6 text-center text-xs text-[#6f7883]">
+              No analysis scans run yet. Index a repository and click Analyze.
+            </div>
+          ) : (
+            <div className="divide-y divide-[#222933]">
+              {analytics.recent_jobs.slice(0, 6).map((j) => (
+                <button
+                  key={j.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedRepoId(j.repo_id);
+                    setActiveJobId(j.id);
+                    navigate("/agents");
+                  }}
+                  className="w-full text-left p-4 hover:bg-[#12171e] transition-colors space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-white truncate">
+                      {j.repository}
                     </span>
                     <span
-                      className={`px-2 py-0.5 rounded border text-[11px] font-mono-code uppercase ${statusBadgeClass(
-                        repo.indexing_status
+                      className={`px-1.5 py-0.5 rounded border text-[10px] font-mono-code uppercase ${statusBadgeClass(
+                        j.status
                       )}`}
                     >
-                      {repo.indexing_status}
+                      {j.status}
                     </span>
                   </div>
-                  <p className="text-xs text-[#6f7883] truncate">
-                    {repo.description || repo.repo_url}
-                  </p>
-                  <div className="flex flex-wrap gap-4 text-xs text-[#aab2b9] font-mono-code">
-                    <span>{repo.file_count} files indexed</span>
-                    <span>{repo.skipped_file_count} skipped</span>
-                    <span>{(repo.total_bytes / 1024).toFixed(1)} KB</span>
-                    {repo.commit_sha && <span>sha:{repo.commit_sha.slice(0, 7)}</span>}
+                  <div className="text-[11px] font-mono-code text-[#6f7883] flex justify-between">
+                    <span>{j.total_findings} findings</span>
+                    <span>
+                      {j.duration_seconds !== null ? `${j.duration_seconds}s` : "pending"}
+                    </span>
                   </div>
-                  {repo.index_error && (
-                    <p className="text-xs text-[#ffb380] mt-1">{repo.index_error}</p>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                  <button
-                    type="button"
-                    disabled={repo.indexing_status === "indexing" || indexMutation.isPending}
-                    onClick={() => indexMutation.mutate(repo.id)}
-                    className="px-3.5 py-2 rounded-lg bg-[#ff7a18] hover:bg-[#ff8c38] disabled:opacity-50 text-[#090b0d] text-xs font-semibold transition-colors"
-                  >
-                    {repo.indexing_status === "indexing" ? "Indexing..." : "Index Files"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedRepoId(repo.id);
-                      navigate("/explorer");
-                    }}
-                    className="px-3.5 py-2 rounded-lg bg-[#151b22] border border-[#222933] hover:border-[#c7ff35]/60 text-xs font-medium text-[#f4f6f7] hover:text-[#c7ff35] transition-colors"
-                  >
-                    Explore Code
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => deleteMutation.mutate(repo.id)}
-                    aria-label={`Delete ${repo.owner}/${repo.name}`}
-                    className="p-2 rounded-lg border border-[#222933] text-[#6f7883] hover:text-red-400 hover:border-red-500/40 transition-colors"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 };

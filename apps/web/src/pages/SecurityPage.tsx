@@ -1,0 +1,151 @@
+import React, { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
+import { Lock, ShieldAlert } from "lucide-react";
+import { FindingCard } from "../components/FindingCard";
+import {
+  fetchJobFindings,
+  fetchRepositories,
+  fetchRepositoryJobs,
+  updateFindingStatus,
+} from "../services/api";
+import { useAuthStore } from "../store/authStore";
+
+export const SecurityPage: React.FC = () => {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const { selectedRepoId, setSelectedRepoId, activeJobId, setActiveJobId } = useAuthStore();
+  const [severityFilter, setSeverityFilter] = useState("");
+  const [scannerFilter, setScannerFilter] = useState("");
+
+  const reposQuery = useQuery({ queryKey: ["repositories"], queryFn: fetchRepositories });
+  const repos = reposQuery.data?.items ?? [];
+
+  useEffect(() => {
+    if (!selectedRepoId && repos.length > 0) setSelectedRepoId(repos[0].id);
+  }, [repos, selectedRepoId, setSelectedRepoId]);
+
+  const activeRepo = repos.find((r) => r.id === selectedRepoId) ?? repos[0] ?? null;
+
+  const jobsQuery = useQuery({
+    queryKey: ["repo-jobs", activeRepo?.id],
+    queryFn: () => fetchRepositoryJobs(activeRepo!.id),
+    enabled: Boolean(activeRepo?.id),
+  });
+  const jobs = jobsQuery.data?.items ?? [];
+
+  useEffect(() => {
+    if (jobs.length > 0 && (!activeJobId || !jobs.some((j) => j.id === activeJobId))) {
+      setActiveJobId(jobs[0].id);
+    }
+  }, [jobs, activeJobId, setActiveJobId]);
+
+  const findingsQuery = useQuery({
+    queryKey: ["security-findings", activeJobId, severityFilter],
+    queryFn: () =>
+      fetchJobFindings(activeJobId!, {
+        type: "security",
+        severity: severityFilter || undefined,
+        limit: 100,
+      }),
+    enabled: Boolean(activeJobId),
+  });
+
+  const statusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: string }) =>
+      updateFindingStatus(id, status),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["security-findings", activeJobId] });
+      queryClient.invalidateQueries({ queryKey: ["analytics-summary"] });
+    },
+  });
+
+  const items = (findingsQuery.data?.items ?? []).filter(
+    (f) => !scannerFilter || f.scanner_source === scannerFilter
+  );
+
+  return (
+    <div className="max-w-6xl mx-auto space-y-5">
+      <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <ShieldAlert size={20} className="text-[#c7ff35]" />
+          <div>
+            <h1 className="font-display text-xl font-bold text-white">Security Analysis</h1>
+            <p className="text-xs text-[#aab2b9]">
+              Findings from Bandit, detect-secrets, Semgrep, and AST security checks with secrets redacted.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            value={activeRepo?.id ?? ""}
+            onChange={(e) => setSelectedRepoId(e.target.value)}
+            className="px-3 py-2 rounded-lg bg-[#090b0d] border border-[#222933] text-xs text-white"
+          >
+            {repos.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.owner}/{r.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={severityFilter}
+            onChange={(e) => setSeverityFilter(e.target.value)}
+            className="px-3 py-2 rounded-lg bg-[#090b0d] border border-[#222933] text-xs text-white"
+          >
+            <option value="">All severities</option>
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+
+          <select
+            value={scannerFilter}
+            onChange={(e) => setScannerFilter(e.target.value)}
+            className="px-3 py-2 rounded-lg bg-[#090b0d] border border-[#222933] text-xs text-white"
+          >
+            <option value="">All scanners</option>
+            <option value="bandit">Bandit</option>
+            <option value="detect-secrets">detect-secrets</option>
+            <option value="semgrep">Semgrep</option>
+            <option value="python_ast_security">AST Security</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="p-3.5 rounded-xl bg-[#11161c] border border-[#222933] flex items-center gap-2.5 text-xs text-[#aab2b9]">
+        <Lock size={15} className="text-[#c7ff35] shrink-0" />
+        <span>
+          Secret values detected in repository code are automatically masked with <code>[REDACTED]</code> before storage, reporting, and LLM inference.
+        </span>
+      </div>
+
+      {!activeJobId ? (
+        <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-8 text-center text-sm text-[#aab2b9]">
+          Run an analysis job first to review security findings.
+        </div>
+      ) : items.length === 0 ? (
+        <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-8 text-center text-sm text-[#aab2b9]">
+          No security findings matched the selected filters.
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {items.map((finding) => (
+            <FindingCard
+              key={finding.id}
+              finding={finding}
+              onStatusChange={(id, status) => statusMutation.mutate({ id, status })}
+              onOpenExplorer={(repoId) => {
+                setSelectedRepoId(repoId);
+                navigate("/explorer");
+              }}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};

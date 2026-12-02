@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 import json
 from pathlib import Path
 import shutil
@@ -69,6 +70,23 @@ def _run_subprocess(cmd: List[str], cwd: Path, timeout: int) -> Tuple[int, str, 
     return proc.returncode, proc.stdout, proc.stderr
 
 
+@lru_cache(maxsize=16)
+def _cached_tool_version(binary_path: str) -> str:
+    try:
+        proc = subprocess.run(
+            [binary_path, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            encoding="utf-8",
+            errors="replace",
+        )
+        first = (proc.stdout or proc.stderr or "").strip().splitlines()
+        return first[0].strip() if first else "installed"
+    except Exception:
+        return "installed"
+
+
 def _run_ruff(temp_dir: Path, timeout: int) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     ruff_bin = _find_cli("ruff")
     if not ruff_bin:
@@ -76,7 +94,7 @@ def _run_ruff(temp_dir: Path, timeout: int) -> Tuple[List[Dict[str, Any]], Dict[
 
     signals: List[Dict[str, Any]] = []
     try:
-        _rc_ver, ver_out, _ = _run_subprocess([ruff_bin, "--version"], temp_dir, 5)
+        ver_out = _cached_tool_version(ruff_bin)
         _rc, stdout, _stderr = _run_subprocess(
             [ruff_bin, "check", "--output-format", "json", "--no-fix", "."],
             temp_dir,
@@ -142,7 +160,7 @@ def _run_bandit(temp_dir: Path, timeout: int) -> Tuple[List[Dict[str, Any]], Dic
 
     signals: List[Dict[str, Any]] = []
     try:
-        _rc_ver, ver_out, _ = _run_subprocess([bandit_bin, "--version"], temp_dir, 5)
+        ver_out = _cached_tool_version(bandit_bin)
         _rc, stdout, _stderr = _run_subprocess(
             [bandit_bin, "-r", ".", "-f", "json", "-q"],
             temp_dir,
@@ -196,7 +214,7 @@ def _run_detect_secrets(temp_dir: Path, timeout: int) -> Tuple[List[Dict[str, An
 
     signals: List[Dict[str, Any]] = []
     try:
-        _rc_ver, ver_out, _ = _run_subprocess([ds_bin, "--version"], temp_dir, 5)
+        ver_out = _cached_tool_version(ds_bin)
         _rc, stdout, _stderr = _run_subprocess([ds_bin, "scan", "."], temp_dir, timeout)
         data = json.loads(stdout) if stdout.strip() else {}
         results = data.get("results") or {}

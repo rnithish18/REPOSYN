@@ -59,9 +59,9 @@ class Settings(BaseSettings):
     max_file_size_bytes: int = 200_000
     max_total_repo_bytes: int = 5_000_000
     github_timeout_seconds: float = 20.0
-    analysis_timeout_seconds: int = 180
-    agent_timeout_seconds: int = 45
-    scanner_timeout_seconds: int = 45
+    analysis_timeout_seconds: int = 240
+    agent_timeout_seconds: int = 90
+    scanner_timeout_seconds: int = 90
 
     @property
     def cors_origins(self) -> List[str]:

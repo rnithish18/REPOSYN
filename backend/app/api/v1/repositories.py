@@ -18,9 +18,14 @@ from app.ingestion.github import (
     validate_branch_name,
     validate_github_url,
 )
-from app.ingestion.repository_loader import run_repository_indexing_sync
+from app.ingestion.repository_loader import (
+    persist_parsed_files_and_graph,
+    run_repository_indexing_sync,
+)
 from app.indexing.vector_store import delete_repository_vectors
 from app.models import DependencyEdge, RepoFile, Repository, User
+from app.parsing.service import parse_source_file, summarize_repository_code
+from app.samples.sample_repo import SAMPLE_REPO_FILES
 from app.schemas.repository import (
     ConnectRepositoryRequest,
     DependencyEdgeOut,
@@ -123,6 +128,47 @@ async def connect_repository(
     db.commit()
     db.refresh(repo)
     return _to_repo_response(repo)
+
+
+@router.post("/connect-sample", response_model=RepositoryResponse, status_code=status.HTTP_201_CREATED)
+def connect_and_index_sample_repository(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> RepositoryResponse:
+    """Connect and immediately index the built-in Python/JS sample fixture repository for offline evaluation."""
+    existing = db.scalar(
+        select(Repository).where(
+            Repository.user_id == user.id,
+            Repository.owner == "reposyn-sample",
+            Repository.name == "inventory-service",
+            Repository.branch == "main",
+        )
+    )
+    if existing is None:
+        existing = Repository(
+            user_id=user.id,
+            repo_url="https://github.com/reposyn-sample/inventory-service",
+            name="inventory-service",
+            owner="reposyn-sample",
+            branch="main",
+            default_branch="main",
+            available_branches_json=["main"],
+            commit_sha="sample-fixture-v1",
+            description="Built-in deterministic Python + JavaScript sample fixture repository",
+            source_type="sample_fixture",
+            indexing_status="indexing",
+        )
+        db.add(existing)
+        db.flush()
+
+    persist_parsed_files_and_graph(
+        db,
+        existing,
+        SAMPLE_REPO_FILES,
+        commit_sha="sample-fixture-v1",
+    )
+    db.refresh(existing)
+    return _to_repo_response(existing)
 
 
 @router.get("", response_model=RepositoryListResponse)

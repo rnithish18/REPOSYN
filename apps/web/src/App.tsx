@@ -3,14 +3,18 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Layout } from "./components/Layout";
 import { AgentsPage } from "./pages/AgentsPage";
+import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { AuthPage } from "./pages/AuthPage";
+import { BugsPage } from "./pages/BugsPage";
 import { ChatPage } from "./pages/ChatPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DemoPage } from "./pages/DemoPage";
 import { ExplorerPage } from "./pages/ExplorerPage";
 import { LandingPage } from "./pages/LandingPage";
-import { PlaceholderWorkspacePage } from "./pages/PlaceholderWorkspacePage";
+import { ReviewPage } from "./pages/ReviewPage";
+import { SecurityPage } from "./pages/SecurityPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { TestsPage } from "./pages/TestsPage";
 import { useAuthStore } from "./store/authStore";
 
 const queryClient = new QueryClient({
@@ -48,57 +52,12 @@ export function AppRoutes() {
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/explorer" element={<ExplorerPage />} />
         <Route path="/agents" element={<AgentsPage />} />
-        <Route
-          path="/bugs"
-          element={
-            <PlaceholderWorkspacePage
-              title="Bug Analysis"
-              phase="PHASE 6–7"
-              description="Inspect potential logic errors, boundary-condition risks, reproduction scenarios, and suggested minimal fixes with file and line evidence."
-            />
-          }
-        />
-        <Route
-          path="/security"
-          element={
-            <PlaceholderWorkspacePage
-              title="Security Analysis"
-              phase="PHASE 6–7"
-              description="Review Bandit, Semgrep, and detect-secrets results with secret redaction, severity filters, and actionable mitigations."
-            />
-          }
-        />
-        <Route
-          path="/tests"
-          element={
-            <PlaceholderWorkspacePage
-              title="Test Generation"
-              phase="PHASE 6–7"
-              description="Generate syntax-validated pytest and JavaScript unit tests covering edge cases, invalid inputs, and exceptions."
-            />
-          }
-        />
-        <Route
-          path="/review"
-          element={
-            <PlaceholderWorkspacePage
-              title="Code Review"
-              phase="PHASE 6–7"
-              description="Examine readability, duplication, complexity hotspots, naming clarity, and performance optimization suggestions."
-            />
-          }
-        />
+        <Route path="/bugs" element={<BugsPage />} />
+        <Route path="/security" element={<SecurityPage />} />
+        <Route path="/tests" element={<TestsPage />} />
+        <Route path="/review" element={<ReviewPage />} />
         <Route path="/chat" element={<ChatPage />} />
-        <Route
-          path="/analytics"
-          element={
-            <PlaceholderWorkspacePage
-              title="Analytics & Reports"
-              phase="PHASE 7"
-              description="Track stored job history, severity distributions, scan durations, and export repository intelligence reports."
-            />
-          }
-        />
+        <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
       </Route>
 

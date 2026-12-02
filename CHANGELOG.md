@@ -4,6 +4,13 @@ All notable changes to REPOSYN are documented in this file.
 
 ## [Unreleased]
 
+### Phase 7 — Full Web Dashboard & VS Code Extension Integration (Completed)
+- Implemented VS Code backend endpoints (`backend/app/api/v1/vscode.py`): `/vscode/analyze-file`, `/vscode/find-bugs`, `/vscode/review-file`, `/vscode/explain`, `/vscode/generate-tests`, and `/vscode/analyze-workspace` (enforcing `consent_confirmed=true`).
+- Added built-in Python/JS sample fixture repository (`backend/app/samples/sample_repo.py`) and `POST /api/v1/repositories/connect-sample` for offline verification.
+- Built remaining Web UI pages (`BugsPage.tsx`, `SecurityPage.tsx`, `TestsPage.tsx`, `ReviewPage.tsx`, `AnalyticsPage.tsx` with Recharts, `FindingCard.tsx`) and connected `DashboardPage.tsx` to real `/analytics/summary` metrics; removed placeholder routes.
+- Completed VS Code extension (`apps/vscode-extension`) with all 6 commands, `Sign In`/`Sign Out` secret storage, VS Code Diagnostics publishing, XSS-safe Webview results panels (`src/panels/resultsPanel.ts`), and explicit modal consent before uploading workspace files.
+- Verified with backend `pytest` (`23/23`), frontend `vitest` (`4/4`) + Vite build, and VS Code extension `npm test` (`4/4` + `tsc`).
+
 ### Phase 6 — Deterministic Static Analysis, Security, Review & Reporting (Completed)
 - Implemented isolated parallel static scanner engine (`backend/app/analysis/static_analysis.py`) running Ruff, Bandit, `detect-secrets`, and optional Semgrep inside sanitized temporary directories with strict timeouts and version metadata.
 - Enhanced `redact_secrets()` (`backend/app/core/redaction.py`) to catch prefixed credential assignments (`DB_PASS`, `AWS_SECRET`, `API_KEY`, etc.) and updated `/api/v1/health` scanner binary resolution (`backend/app/api/v1/health.py`).

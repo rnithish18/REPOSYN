@@ -1,9 +1,11 @@
 import axios, { AxiosError } from "axios";
 import type {
   AnalysisJob,
+  AnalyticsSummary,
   ApiErrorShape,
   ChatAskResponse,
   ChatMessageItem,
+  CodeReviewResponse,
   DependencyGraphResponse,
   FindingItem,
   HealthResponse,
@@ -12,6 +14,7 @@ import type {
   RepoFileSummary,
   Repository,
   RepositoryListResponse,
+  SymbolSearchEntry,
   TestSuggestionItem,
   TokenResponse,
   User,
@@ -248,6 +251,65 @@ export const fetchJobTests = async (
   jobId: string
 ): Promise<{ job_id: string; total: number; items: TestSuggestionItem[] }> => {
   const response = await api.get(`/analysis/${jobId}/tests`);
+  return response.data;
+};
+
+export const generateJobTests = async (
+  jobId: string,
+  payload?: { file_path?: string; function_name?: string }
+): Promise<{ job_id: string; total: number; items: TestSuggestionItem[] }> => {
+  const response = await api.post(`/analysis/${jobId}/generate-tests`, payload ?? {});
+  return response.data;
+};
+
+export const runJobCodeReview = async (jobId: string): Promise<CodeReviewResponse> => {
+  const response = await api.post<CodeReviewResponse>(`/analysis/${jobId}/review`);
+  return response.data;
+};
+
+export const connectSampleRepository = async (): Promise<Repository> => {
+  const response = await api.post<Repository>("/repositories/connect-sample");
+  return response.data;
+};
+
+export const fetchRepositorySymbols = async (
+  repoId: string,
+  q?: string
+): Promise<{ repository_id: string; total: number; items: SymbolSearchEntry[] }> => {
+  const response = await api.get(`/repositories/${repoId}/symbols`, {
+    params: q ? { q } : undefined,
+  });
+  return response.data;
+};
+
+export const fetchRepositoryArchitecture = async (
+  repoId: string
+): Promise<{
+  repository_id: string;
+  owner: string;
+  name: string;
+  branch: string;
+  architecture: Record<string, unknown>;
+  code_summary: Record<string, unknown>;
+  dependency_summary: Record<string, unknown>;
+}> => {
+  const response = await api.get(`/repositories/${repoId}/architecture`);
+  return response.data;
+};
+
+export const fetchRepositoryReport = async (
+  repoId: string,
+  format: "json" | "markdown" = "json"
+): Promise<unknown> => {
+  const response = await api.get(`/repositories/${repoId}/report`, {
+    params: { format },
+    responseType: format === "markdown" ? "text" : "json",
+  });
+  return response.data;
+};
+
+export const fetchAnalyticsSummary = async (): Promise<AnalyticsSummary> => {
+  const response = await api.get<AnalyticsSummary>("/analytics/summary");
   return response.data;
 };
 

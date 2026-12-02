@@ -2,7 +2,7 @@
   "name": "reposyn",
   "displayName": "REPOSYN",
   "description": "REPOSYN – Agentic AI-Powered Repository Intelligence, Bug Detection & Software Optimization for VS Code.",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "publisher": "reposyn",
   "engines": {
     "vscode": "^1.90.0"
@@ -45,6 +45,14 @@
         "title": "REPOSYN: Analyze Workspace"
       },
       {
+        "command": "reposyn.signIn",
+        "title": "REPOSYN: Sign In"
+      },
+      {
+        "command": "reposyn.signOut",
+        "title": "REPOSYN: Sign Out"
+      },
+      {
         "command": "reposyn.checkConnection",
         "title": "REPOSYN: Check Backend Connection"
       }
@@ -67,7 +75,7 @@
   },
   "scripts": {
     "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./",
+    "watch": "tsc-watch -p ./",
     "test": "npm run compile && node --test out/test/*.test.js"
   },
   "devDependencies": {
