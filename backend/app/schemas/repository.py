@@ -1,4 +1,4 @@
-"""Pydantic request and response schemas for repositories and files."""
+"""Pydantic request and response schemas for repositories, files, symbols, and dependencies."""
 
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ class RepositoryResponse(BaseModel):
     skipped_file_count: int
     total_bytes: int
     ingestion_summary: Optional[Dict[str, Any]] = None
+    code_summary: Optional[Dict[str, Any]] = None
     last_indexed_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
@@ -79,3 +80,45 @@ class RepoFileContentResponse(BaseModel):
     content_hash: str
     content: str
     symbols: Optional[Dict[str, Any]] = None
+
+
+class DependencyNodeOut(BaseModel):
+    id: str
+    language: str
+    in_degree: int
+    out_degree: int
+
+
+class DependencyEdgeOut(BaseModel):
+    id: str
+    source_file: str
+    target_file: str
+    relation: str
+    symbol_imported: Optional[str] = None
+    is_cycle: bool
+
+
+class DependencyGraphResponse(BaseModel):
+    repository_id: str
+    nodes: List[DependencyNodeOut]
+    edges: List[DependencyEdgeOut]
+    cycles: List[List[str]]
+    external_packages: List[Dict[str, Any]]
+    metrics: Dict[str, Any]
+
+
+class SymbolSearchEntry(BaseModel):
+    file_path: str
+    language: str
+    kind: str
+    name: str
+    line_start: int
+    line_end: int
+    complexity: Optional[int] = None
+    args: List[str] = Field(default_factory=list)
+
+
+class SymbolSearchResponse(BaseModel):
+    repository_id: str
+    total: int
+    items: List[SymbolSearchEntry]

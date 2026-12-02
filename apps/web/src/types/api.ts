@@ -61,6 +61,26 @@ export interface IngestionSummary {
   total_bytes: number;
 }
 
+export interface CodeSummary {
+  total_classes: number;
+  total_functions: number;
+  total_imports: number;
+  entry_points: string[];
+  parser_warnings: Array<{
+    file_path: string;
+    language: string;
+    line: number;
+    message: string;
+  }>;
+  complex_functions: Array<{
+    file_path: string;
+    symbol: string;
+    complexity: number;
+    line_start: number;
+    line_end: number;
+  }>;
+}
+
 export interface Repository {
   id: string;
   repo_url: string;
@@ -78,6 +98,7 @@ export interface Repository {
   skipped_file_count: number;
   total_bytes: number;
   ingestion_summary: IngestionSummary | null;
+  code_summary: CodeSummary | null;
   last_indexed_at: string | null;
   created_at: string;
   updated_at: string;
@@ -101,8 +122,42 @@ export interface RepoFileSummary {
     functions: number;
     classes: number;
     imports: number;
+    warnings?: number;
   } | null;
   indexed_at: string;
+}
+
+export interface ParsedSymbolMethod {
+  name: string;
+  args: string[];
+  is_async?: boolean;
+  line_start: number;
+  line_end: number;
+  complexity?: number;
+}
+
+export interface ParsedSymbolClass {
+  name: string;
+  bases: string[];
+  methods: ParsedSymbolMethod[];
+  line_start: number;
+  line_end: number;
+}
+
+export interface ParsedSymbolImport {
+  module: string;
+  names: string[];
+  level: number;
+  line: number;
+}
+
+export interface ParsedSymbols {
+  language: string;
+  file_path: string;
+  classes: ParsedSymbolClass[];
+  functions: ParsedSymbolMethod[];
+  imports: ParsedSymbolImport[];
+  warnings: Array<{ type: string; line: number; message: string }>;
 }
 
 export interface RepoFileContentResponse {
@@ -114,7 +169,34 @@ export interface RepoFileContentResponse {
   line_count: number;
   content_hash: string;
   content: string;
-  symbols: Record<string, unknown> | null;
+  symbols: ParsedSymbols | null;
+}
+
+export interface DependencyGraphResponse {
+  repository_id: string;
+  nodes: Array<{
+    id: string;
+    language: string;
+    in_degree: number;
+    out_degree: number;
+  }>;
+  edges: Array<{
+    id: string;
+    source_file: string;
+    target_file: string;
+    relation: string;
+    symbol_imported: string | null;
+    is_cycle: boolean;
+  }>;
+  cycles: string[][];
+  external_packages: Array<{ name: string; import_count: number }>;
+  metrics: {
+    internal_file_count: number;
+    internal_edge_count: number;
+    external_package_count: number;
+    cycle_count: number;
+    top_hubs: Array<{ id: string; in_degree: number; out_degree: number }>;
+  };
 }
 
 export interface ApiErrorShape {

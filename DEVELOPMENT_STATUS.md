@@ -1,7 +1,7 @@
 # REPOSYN Development Status
 
 **Last Updated:** 2026-12-02  
-**Current Phase:** Phase 2 Complete → Moving to Phase 3 (Code Intelligence)
+**Current Phase:** Phase 3 Complete → Moving to Phase 4 (RAG & Grounded Chat)
 
 ---
 
@@ -10,9 +10,9 @@
 | Phase | Name | Status | Notes |
 |---|---|---|---|
 | 1 | Project Foundation | **Completed & Verified** | FastAPI core, 10 ORM models, Alembic migration, auth, `/api/v1/health`, React shell, VS Code skeleton |
-| 2 | GitHub Integration | **Completed & Verified** | Strict GitHub URL/branch validation, async REST client with rate-limit/error handling, `.gitignore` & secret/binary/size filtering, path-traversal defense, repo connect/index/files APIs, Dashboard + Monaco Explorer UI; backend (`8/8`) and web (`3/3` + build) passing |
-| 3 | Code Intelligence | In Progress | Python AST parser, Tree-sitter JS parser, NetworkX dependency graph |
-| 4 | RAG & Grounded Chat | Pending | Semantic chunker, embeddings, ChromaDB store, grounded chatbot |
+| 2 | GitHub Integration | **Completed & Verified** | Strict GitHub URL/branch validation, async REST client, `.gitignore` & secret/size filtering, repo connect/index/files APIs |
+| 3 | Code Intelligence | **Completed & Verified** | Python AST parser, Tree-sitter JS/TS parser, NetworkX dependency graph with cycle detection, `/dependencies` & `/symbols` APIs, Explorer Symbols Inspector + `@xyflow/react` dependency visualizer; backend (`12/12`) and web (`3/3` + build) passing |
+| 4 | RAG & Grounded Chat | In Progress | Semantic chunker, embeddings, ChromaDB store, grounded chatbot |
 | 5 | Five AI Agents | Pending | Shared state, 5 specialized agents, LangGraph orchestrator |
 | 6 | Static Analysis & Review | Pending | Ruff, Bandit, Semgrep, detect-secrets, test generation, code review |
 | 7 | Product Integration | Pending | All 11 web pages, Recharts, Monaco, React Flow, 6 VS Code commands |
@@ -26,7 +26,7 @@
 - [x] Git repository initialized on `main` and synced with `https://github.com/rnithish18/REPOSYN.git`
 - [x] Phase 1: Backend foundation, SQLAlchemy models, Alembic, auth, `/api/v1/health`, React shell, VS Code skeleton
 - [x] Phase 2: GitHub integration, `.gitignore` + secret/size filtering, branch switching, file explorer with Monaco
-- [ ] Phase 3: Python AST, Tree-sitter JS, NetworkX dependency graph
+- [x] Phase 3: Python AST parser, Tree-sitter JS parser, NetworkX dependency graph + cycle detection, Explorer `@xyflow/react` visualization
 - [ ] Phase 4: Chunking, embeddings, ChromaDB retrieval, grounded chat
 - [ ] Phase 5: LangGraph orchestration & 5 specialized AI agents
 - [ ] Phase 6: Ruff, Bandit, Semgrep, detect-secrets, test generation, code review

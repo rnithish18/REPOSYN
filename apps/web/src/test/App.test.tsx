@@ -87,6 +87,7 @@ describe("REPOSYN Web Application", () => {
           skipped_file_count: 2,
           total_bytes: 4096,
           ingestion_summary: null,
+          code_summary: null,
           last_indexed_at: new Date().toISOString(),
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),

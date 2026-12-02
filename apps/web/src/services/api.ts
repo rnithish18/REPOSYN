@@ -1,6 +1,7 @@
 import axios, { AxiosError } from "axios";
 import type {
   ApiErrorShape,
+  DependencyGraphResponse,
   HealthResponse,
   ProviderSettingsResponse,
   RepoFileContentResponse,
@@ -151,6 +152,15 @@ export const fetchRepositoryFileContent = async (
   const response = await api.get<RepoFileContentResponse>(
     `/repositories/${repoId}/files/content`,
     { params: { path } }
+  );
+  return response.data;
+};
+
+export const fetchRepositoryDependencies = async (
+  repoId: string
+): Promise<DependencyGraphResponse> => {
+  const response = await api.get<DependencyGraphResponse>(
+    `/repositories/${repoId}/dependencies`
   );
   return response.data;
 };

@@ -39,4 +39,12 @@ if (typeof window !== "undefined") {
       configurable: true,
     });
   }
+
+  if (typeof window.ResizeObserver === "undefined") {
+    window.ResizeObserver = class ResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
 }

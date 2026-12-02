@@ -4,6 +4,14 @@ All notable changes to REPOSYN are documented in this file.
 
 ## [Unreleased]
 
+### Phase 3 — Code Parsing & Dependency Intelligence (Completed)
+- Added Python AST parser (`backend/app/parsing/python_parser.py`) extracting classes, methods, functions, args, decorators, imports, complexity scores, and syntax error warnings.
+- Added Tree-sitter JavaScript/JSX parser (`backend/app/parsing/javascript_parser.py`) extracting classes, methods, functions, arrow functions, ESM/CommonJS imports, exports, complexity, and syntax error warnings.
+- Added NetworkX dependency graph builder (`backend/app/parsing/dependency_graph.py`) resolving internal relative/module imports vs external packages, detecting circular import cycles, and persisting edges to PostgreSQL.
+- Wired parsing and graph generation into `repository_loader.py` and exposed `GET /api/v1/repositories/{id}/dependencies` and `GET /api/v1/repositories/{id}/symbols`.
+- Added Symbol Inspector panel and `@xyflow/react` Dependency Graph visualizer (`DependencyGraphView.tsx`) to `ExplorerPage.tsx`.
+- Verified with backend `pytest` (`12/12`) and frontend `vitest` (`3/3`) + Vite build.
+
 ### Phase 2 — GitHub Integration & Safe Ingestion (Completed)
 - Added strict GitHub HTTPS URL and branch validation (`backend/app/ingestion/github.py`) with async GitHub REST metadata, branch, recursive tree, and blob fetching plus rate-limit/timeout/error mapping.
 - Implemented `.gitignore`-aware safe file filtering, path traversal validation, secret-file/binary/lock exclusion, and file/total size caps (`backend/app/ingestion/file_filter.py`).
