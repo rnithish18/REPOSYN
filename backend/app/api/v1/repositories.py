@@ -1,0 +1,305 @@
+"""Repository connection, indexing, branch switching, and file exploration endpoints."""
+
+from __future__ import annotations
+
+from typing import Optional
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user, get_owned_repository
+from app.core.security import decrypt_secret
+from app.database.session import get_db
+from app.ingestion.file_filter import sanitize_repo_path
+from app.ingestion.github import (
+    GitHubClient,
+    GitHubIntegrationError,
+    validate_branch_name,
+    validate_github_url,
+)
+from app.ingestion.repository_loader import run_repository_indexing_sync
+from app.models import RepoFile, Repository, User
+from app.schemas.repository import (
+    ConnectRepositoryRequest,
+    IndexJobAcceptedResponse,
+    RepoFileContentResponse,
+    RepoFileListResponse,
+    RepoFileSummary,
+    RepositoryListResponse,
+    RepositoryResponse,
+    SwitchBranchRequest,
+)
+
+router = APIRouter(prefix="/repositories", tags=["Repositories"])
+
+
+def _to_repo_response(repo: Repository) -> RepositoryResponse:
+    arch = repo.architecture_json or {}
+    return RepositoryResponse(
+        id=repo.id,
+        repo_url=repo.repo_url,
+        name=repo.name,
+        owner=repo.owner,
+        branch=repo.branch,
+        default_branch=repo.default_branch,
+        available_branches=repo.available_branches_json or [repo.branch],
+        commit_sha=repo.commit_sha,
+        description=repo.description,
+        source_type=repo.source_type,
+        indexing_status=repo.indexing_status,
+        index_error=repo.index_error,
+        file_count=repo.file_count,
+        skipped_file_count=repo.skipped_file_count,
+        total_bytes=repo.total_bytes,
+        ingestion_summary=arch.get("ingestion_summary"),
+        last_indexed_at=repo.last_indexed_at,
+        created_at=repo.created_at,
+        updated_at=repo.updated_at,
+    )
+
+
+@router.post("/connect", response_model=RepositoryResponse, status_code=status.HTTP_201_CREATED)
+async def connect_repository(
+    payload: ConnectRepositoryRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> RepositoryResponse:
+    """Validate and connect a GitHub repository for the signed-in user."""
+    try:
+        parsed = validate_github_url(payload.repository_url)
+        user_token = decrypt_secret(user.encrypted_github_token or "") or None
+        client = GitHubClient(token=user_token)
+        meta = await client.inspect_repository(
+            parsed.owner, parsed.name, requested_branch=payload.branch
+        )
+    except GitHubIntegrationError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        ) from exc
+
+    existing = db.scalar(
+        select(Repository).where(
+            Repository.user_id == user.id,
+            Repository.owner == meta.owner,
+            Repository.name == meta.name,
+            Repository.branch == meta.selected_branch,
+        )
+    )
+
+    if existing is not None:
+        existing.repo_url = meta.canonical_url
+        existing.default_branch = meta.default_branch
+        existing.available_branches_json = meta.branches
+        existing.commit_sha = meta.commit_sha
+        existing.description = meta.description
+        db.add(existing)
+        db.commit()
+        db.refresh(existing)
+        return _to_repo_response(existing)
+
+    repo = Repository(
+        user_id=user.id,
+        repo_url=meta.canonical_url,
+        name=meta.name,
+        owner=meta.owner,
+        branch=meta.selected_branch,
+        default_branch=meta.default_branch,
+        available_branches_json=meta.branches,
+        commit_sha=meta.commit_sha,
+        description=meta.description,
+        source_type="github",
+        indexing_status="pending",
+    )
+    db.add(repo)
+    db.commit()
+    db.refresh(repo)
+    return _to_repo_response(repo)
+
+
+@router.get("", response_model=RepositoryListResponse)
+def list_repositories(
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> RepositoryListResponse:
+    """List repositories owned by the authenticated user."""
+    total = db.scalar(
+        select(func.count(Repository.id)).where(Repository.user_id == user.id)
+    ) or 0
+    rows = db.scalars(
+        select(Repository)
+        .where(Repository.user_id == user.id)
+        .order_by(Repository.updated_at.desc())
+        .offset(skip)
+        .limit(limit)
+    ).all()
+    return RepositoryListResponse(
+        total=int(total),
+        skip=skip,
+        limit=limit,
+        items=[_to_repo_response(r) for r in rows],
+    )
+
+
+@router.get("/{repo_id}", response_model=RepositoryResponse)
+def get_repository(repo: Repository = Depends(get_owned_repository)) -> RepositoryResponse:
+    """Fetch details for an owned repository."""
+    return _to_repo_response(repo)
+
+
+@router.patch("/{repo_id}/branch", response_model=RepositoryResponse)
+async def switch_repository_branch(
+    payload: SwitchBranchRequest,
+    repo: Repository = Depends(get_owned_repository),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> RepositoryResponse:
+    """Switch the active branch of a connected GitHub repository."""
+    try:
+        target_branch = validate_branch_name(payload.branch)
+        user_token = decrypt_secret(user.encrypted_github_token or "") or None
+        client = GitHubClient(token=user_token)
+        meta = await client.inspect_repository(
+            repo.owner, repo.name, requested_branch=target_branch
+        )
+    except GitHubIntegrationError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        ) from exc
+
+    repo.branch = meta.selected_branch
+    repo.available_branches_json = meta.branches
+    repo.commit_sha = meta.commit_sha
+    repo.indexing_status = "pending"
+    db.add(repo)
+    db.commit()
+    db.refresh(repo)
+    return _to_repo_response(repo)
+
+
+@router.post(
+    "/{repo_id}/index",
+    response_model=IndexJobAcceptedResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def start_indexing(
+    background_tasks: BackgroundTasks,
+    repo: Repository = Depends(get_owned_repository),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> IndexJobAcceptedResponse:
+    """Queue repository file fetching, filtering, and indexing in the background."""
+    if repo.indexing_status == "indexing":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "INDEXING_IN_PROGRESS",
+                "message": "This repository is already being indexed.",
+            },
+        )
+
+    repo.indexing_status = "indexing"
+    repo.index_error = None
+    db.add(repo)
+    db.commit()
+
+    background_tasks.add_task(run_repository_indexing_sync, repo.id, user.id)
+    return IndexJobAcceptedResponse(
+        repository_id=repo.id,
+        status="indexing",
+        message="Repository indexing has started. Refresh or poll repository details to track progress.",
+    )
+
+
+@router.get("/{repo_id}/files", response_model=RepoFileListResponse)
+def list_repository_files(
+    search: Optional[str] = Query(default=None, max_length=200),
+    language: Optional[str] = Query(default=None, max_length=40),
+    repo: Repository = Depends(get_owned_repository),
+    db: Session = Depends(get_db),
+) -> RepoFileListResponse:
+    """List indexed files for an owned repository."""
+    stmt = select(RepoFile).where(RepoFile.repo_id == repo.id)
+    if language:
+        stmt = stmt.where(RepoFile.language == language.strip().lower())
+    if search:
+        term = f"%{search.strip()}%"
+        stmt = stmt.where(RepoFile.file_path.ilike(term))
+    rows = db.scalars(stmt.order_by(RepoFile.file_path.asc())).all()
+
+    items = []
+    for row in rows:
+        symbols = row.symbols_json or {}
+        summary = (
+            {
+                "functions": len(symbols.get("functions", [])),
+                "classes": len(symbols.get("classes", [])),
+                "imports": len(symbols.get("imports", [])),
+            }
+            if symbols
+            else None
+        )
+        items.append(
+            RepoFileSummary(
+                id=row.id,
+                file_path=row.file_path,
+                language=row.language,
+                size_bytes=row.size_bytes,
+                line_count=row.line_count,
+                content_hash=row.content_hash,
+                symbols_summary=summary,
+                indexed_at=row.indexed_at,
+            )
+        )
+    return RepoFileListResponse(repository_id=repo.id, total=len(items), items=items)
+
+
+@router.get("/{repo_id}/files/content", response_model=RepoFileContentResponse)
+def get_repository_file_content(
+    path: str = Query(min_length=1, max_length=1000),
+    repo: Repository = Depends(get_owned_repository),
+    db: Session = Depends(get_db),
+) -> RepoFileContentResponse:
+    """Retrieve indexed source content and parsed symbol metadata for a file."""
+    try:
+        clean_path = sanitize_repo_path(path)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_FILE_PATH", "message": str(exc)},
+        ) from exc
+
+    file_row = db.scalar(
+        select(RepoFile).where(RepoFile.repo_id == repo.id, RepoFile.file_path == clean_path)
+    )
+    if file_row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "FILE_NOT_FOUND", "message": "Indexed file was not found."},
+        )
+
+    return RepoFileContentResponse(
+        id=file_row.id,
+        repository_id=repo.id,
+        file_path=file_row.file_path,
+        language=file_row.language,
+        size_bytes=file_row.size_bytes,
+        line_count=file_row.line_count,
+        content_hash=file_row.content_hash,
+        content=file_row.content_text,
+        symbols=file_row.symbols_json,
+    )
+
+
+@router.delete("/{repo_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_repository(
+    repo: Repository = Depends(get_owned_repository),
+    db: Session = Depends(get_db),
+) -> None:
+    """Disconnect and delete an owned repository along with its indexed metadata."""
+    db.delete(repo)
+    db.commit()

@@ -3,6 +3,10 @@ import type {
   ApiErrorShape,
   HealthResponse,
   ProviderSettingsResponse,
+  RepoFileContentResponse,
+  RepoFileSummary,
+  Repository,
+  RepositoryListResponse,
   TokenResponse,
   User,
 } from "../types/api";
@@ -93,6 +97,66 @@ export const updateProviderSettings = async (payload: {
 }): Promise<ProviderSettingsResponse> => {
   const response = await api.put<ProviderSettingsResponse>("/auth/settings", payload);
   return response.data;
+};
+
+export const connectRepository = async (payload: {
+  repository_url: string;
+  branch?: string;
+}): Promise<Repository> => {
+  const response = await api.post<Repository>("/repositories/connect", payload);
+  return response.data;
+};
+
+export const fetchRepositories = async (): Promise<RepositoryListResponse> => {
+  const response = await api.get<RepositoryListResponse>("/repositories", {
+    params: { limit: 50 },
+  });
+  return response.data;
+};
+
+export const fetchRepository = async (repoId: string): Promise<Repository> => {
+  const response = await api.get<Repository>(`/repositories/${repoId}`);
+  return response.data;
+};
+
+export const switchRepositoryBranch = async (
+  repoId: string,
+  branch: string
+): Promise<Repository> => {
+  const response = await api.patch<Repository>(`/repositories/${repoId}/branch`, {
+    branch,
+  });
+  return response.data;
+};
+
+export const indexRepository = async (
+  repoId: string
+): Promise<{ repository_id: string; status: string; message: string }> => {
+  const response = await api.post(`/repositories/${repoId}/index`);
+  return response.data;
+};
+
+export const fetchRepositoryFiles = async (
+  repoId: string,
+  params?: { search?: string; language?: string }
+): Promise<{ repository_id: string; total: number; items: RepoFileSummary[] }> => {
+  const response = await api.get(`/repositories/${repoId}/files`, { params });
+  return response.data;
+};
+
+export const fetchRepositoryFileContent = async (
+  repoId: string,
+  path: string
+): Promise<RepoFileContentResponse> => {
+  const response = await api.get<RepoFileContentResponse>(
+    `/repositories/${repoId}/files/content`,
+    { params: { path } }
+  );
+  return response.data;
+};
+
+export const deleteRepository = async (repoId: string): Promise<void> => {
+  await api.delete(`/repositories/${repoId}`);
 };
 
 export default api;

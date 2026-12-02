@@ -19,7 +19,7 @@ function renderAt(route: string) {
   );
 }
 
-describe("REPOSYN Web Foundation", () => {
+describe("REPOSYN Web Application", () => {
   beforeEach(() => {
     useAuthStore.getState().logout();
     vi.restoreAllMocks();
@@ -37,7 +37,7 @@ describe("REPOSYN Web Foundation", () => {
     expect(screen.getByText(/Sign in to REPOSYN/i)).toBeInTheDocument();
   });
 
-  it("displays backend health status on authenticated dashboard", async () => {
+  it("displays backend health and connected repositories on authenticated dashboard", async () => {
     useAuthStore.getState().setSession("fake-jwt", {
       id: "user-1",
       name: "Nithish",
@@ -65,8 +65,38 @@ describe("REPOSYN Web Foundation", () => {
       scanners: { ruff: true, bandit: true, semgrep: false, detect_secrets: true },
     });
 
+    vi.spyOn(apiModule, "fetchRepositories").mockResolvedValue({
+      total: 1,
+      skip: 0,
+      limit: 50,
+      items: [
+        {
+          id: "repo-1",
+          repo_url: "https://github.com/octocat/sample-app",
+          name: "sample-app",
+          owner: "octocat",
+          branch: "main",
+          default_branch: "main",
+          available_branches: ["main", "dev"],
+          commit_sha: "abc1234",
+          description: "Sample repo",
+          source_type: "github",
+          indexing_status: "indexed",
+          index_error: null,
+          file_count: 12,
+          skipped_file_count: 2,
+          total_bytes: 4096,
+          ingestion_summary: null,
+          last_indexed_at: new Date().toISOString(),
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+      ],
+    });
+
     renderAt("/dashboard");
     expect(await screen.findByText(/REPOSYN \(online\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/DB: postgresql/i)).toBeInTheDocument();
+    expect(await screen.findByText("octocat/sample-app")).toBeInTheDocument();
+    expect(screen.getByText(/12 files indexed/i)).toBeInTheDocument();
   });
 });

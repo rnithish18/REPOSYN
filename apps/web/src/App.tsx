@@ -5,6 +5,7 @@ import { Layout } from "./components/Layout";
 import { AuthPage } from "./pages/AuthPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DemoPage } from "./pages/DemoPage";
+import { ExplorerPage } from "./pages/ExplorerPage";
 import { LandingPage } from "./pages/LandingPage";
 import { PlaceholderWorkspacePage } from "./pages/PlaceholderWorkspacePage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -43,16 +44,7 @@ export function AppRoutes() {
         }
       >
         <Route path="/dashboard" element={<DashboardPage />} />
-        <Route
-          path="/explorer"
-          element={
-            <PlaceholderWorkspacePage
-              title="Repository Explorer"
-              phase="PHASE 2–3"
-              description="Browse GitHub repository trees, view source in Monaco Editor, inspect AST/Tree-sitter symbols, and visualize NetworkX dependency graphs."
-            />
-          }
-        />
+        <Route path="/explorer" element={<ExplorerPage />} />
         <Route
           path="/agents"
           element={

@@ -4,6 +4,13 @@ All notable changes to REPOSYN are documented in this file.
 
 ## [Unreleased]
 
+### Phase 2 — GitHub Integration & Safe Ingestion (Completed)
+- Added strict GitHub HTTPS URL and branch validation (`backend/app/ingestion/github.py`) with async GitHub REST metadata, branch, recursive tree, and blob fetching plus rate-limit/timeout/error mapping.
+- Implemented `.gitignore`-aware safe file filtering, path traversal validation, secret-file/binary/lock exclusion, and file/total size caps (`backend/app/ingestion/file_filter.py`).
+- Added background repository indexing (`backend/app/ingestion/repository_loader.py`) and ownership-enforced `/api/v1/repositories/*` endpoints (`connect`, `list`, `get`, `branch`, `index`, `files`, `files/content`, `delete`).
+- Connected Dashboard repository management and created `ExplorerPage.tsx` with searchable file tree, branch selector, and Monaco Editor code viewer.
+- Verified with backend `pytest` (`8/8`) and frontend `vitest` (`3/3`) + Vite build.
+
 ### Phase 1 — Project Foundation (Completed)
 - Inspected starter specification (`docs/01`–`docs/20`), brand assets (`assets/`), and starter code.
 - Created `IMPLEMENTATION_PLAN.md`, `ARCHITECTURE_DECISIONS.md`, `DEVELOPMENT_STATUS.md`, and `CHANGELOG.md`; updated `README.md` with relative asset/doc links and setup instructions.
