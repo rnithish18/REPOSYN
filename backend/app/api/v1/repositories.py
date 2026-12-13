@@ -22,8 +22,10 @@ from app.ingestion.repository_loader import (
     run_repository_indexing_sync,
 )
 from app.models import DependencyEdge, RepoFile, Repository, User
+from app.parsing.blast_radius import compute_blast_radius
 from app.samples.sample_repo import SAMPLE_REPO_FILES
 from app.schemas.repository import (
+    BlastRadiusResponse,
     ConnectRepositoryRequest,
     DependencyEdgeOut,
     DependencyGraphResponse,
@@ -467,6 +469,33 @@ def search_repository_symbols(
                 )
 
     return SymbolSearchResponse(repository_id=repo.id, total=len(items), items=items[:300])
+
+
+@router.get("/{repo_id}/blast-radius", response_model=BlastRadiusResponse)
+def get_repository_blast_radius(
+    file_path: str = Query(min_length=1, max_length=1000),
+    symbol_name: str | None = Query(default=None, max_length=255),
+    max_depth: int = Query(default=3, ge=1, le=5),
+    repo: Repository = Depends(get_owned_repository),
+    db: Session = Depends(get_db),
+) -> BlastRadiusResponse:
+    """Compute direct and transitive file/function dependents for a target file or symbol."""
+    clean_path = sanitize_repo_path(file_path)
+    if clean_path is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_PATH", "message": "Invalid repository file path."},
+        )
+    files = db.scalars(select(RepoFile).where(RepoFile.repo_id == repo.id)).all()
+    edges = db.scalars(select(DependencyEdge).where(DependencyEdge.repo_id == repo.id)).all()
+    result = compute_blast_radius(
+        repo_files=list(files),
+        dependency_edges=list(edges),
+        target_file=clean_path,
+        symbol_name=symbol_name,
+        max_depth=max_depth,
+    )
+    return BlastRadiusResponse(repository_id=repo.id, **result)
 
 
 @router.delete("/{repo_id}", status_code=status.HTTP_204_NO_CONTENT)

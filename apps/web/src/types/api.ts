@@ -360,3 +360,88 @@ export interface ApiErrorShape {
   };
   detail?: string;
 }
+
+export interface EvidenceTrailItem {
+  finding_id: string;
+  file_path: string;
+  commit_sha: string;
+  commit_valid: boolean;
+  file_exists: boolean;
+  line_start: number | null;
+  line_end: number | null;
+  total_lines: number;
+  line_valid: boolean;
+  evidence_status: "verified" | "partial_line_mismatch" | "missing_file" | "no_line_info";
+  source_excerpt: string;
+  verification_notes: string;
+}
+
+export interface EvidenceTrailResponse {
+  job_id: string;
+  repository_id: string;
+  commit_sha: string;
+  total_checked: number;
+  verified_count: number;
+  mismatch_count: number;
+  no_line_count: number;
+  items: EvidenceTrailItem[];
+}
+
+export interface ProofModeResponse {
+  finding_id: string;
+  status: "reproduced" | "not_reproduced" | "sandbox_unavailable" | "execution_error";
+  confirmed_bug: boolean;
+  framework: string;
+  test_code: string;
+  syntax_status: string;
+  syntax_error: string | null;
+  container_isolated: boolean;
+  container_constraints: string[];
+  exit_code: number | null;
+  output: string;
+}
+
+export interface BlastRadiusNode {
+  id: string;
+  label: string;
+  file_path: string;
+  symbol_name: string | null;
+  language: string;
+  hop: number;
+  is_target: boolean;
+  caller_count: number;
+}
+
+export interface BlastRadiusEdge {
+  source: string;
+  target: string;
+  relation: string;
+  hop: number;
+}
+
+export interface BlastRadiusResponse {
+  repository_id: string;
+  target_file: string;
+  symbol_name: string | null;
+  max_depth: number;
+  nodes: BlastRadiusNode[];
+  edges: BlastRadiusEdge[];
+  impacted_files: Array<{
+    file_path: string;
+    hop: number;
+    language: string;
+    relation: string;
+  }>;
+  impacted_symbols: Array<{
+    file_path: string;
+    caller_symbol: string;
+    line: number;
+    relation: string;
+  }>;
+  metrics: {
+    direct_dependents: number;
+    transitive_dependents: number;
+    caller_count: number;
+    risk_level: "low" | "medium" | "high" | string;
+  };
+}

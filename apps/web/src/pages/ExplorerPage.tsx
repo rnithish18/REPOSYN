@@ -8,11 +8,14 @@ import {
   FileCode2,
   GitBranch,
   Network,
+  Radar,
   Search,
 } from "lucide-react";
+import { BlastRadiusView } from "../components/BlastRadiusView";
 import { DependencyGraphView } from "../components/DependencyGraphView";
 import {
   extractApiError,
+  fetchBlastRadius,
   fetchRepositories,
   fetchRepositoryDependencies,
   fetchRepositoryFileContent,
@@ -54,7 +57,8 @@ export const ExplorerPage: React.FC = () => {
   const { selectedRepoId, setSelectedRepoId } = useAuthStore();
   const [search, setSearch] = useState("");
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"source" | "dependencies">("source");
+  const [selectedSymbol, setSelectedSymbol] = useState<string>("");
+  const [activeTab, setActiveTab] = useState<"source" | "dependencies" | "blast-radius">("source");
   const [branchFeedback, setBranchFeedback] = useState<string | null>(null);
 
   const reposQuery = useQuery({
@@ -104,6 +108,13 @@ export const ExplorerPage: React.FC = () => {
     queryKey: ["repo-dependencies", activeRepo?.id],
     queryFn: () => fetchRepositoryDependencies(activeRepo!.id),
     enabled: Boolean(activeRepo?.id && activeTab === "dependencies"),
+  });
+
+  const blastQuery = useQuery({
+    queryKey: ["repo-blast-radius", activeRepo?.id, selectedPath, selectedSymbol],
+    queryFn: () =>
+      fetchBlastRadius(activeRepo!.id, selectedPath!, selectedSymbol || undefined),
+    enabled: Boolean(activeRepo?.id && selectedPath && activeTab === "blast-radius"),
   });
 
   const branchMutation = useMutation({
@@ -180,7 +191,7 @@ export const ExplorerPage: React.FC = () => {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setActiveTab("source")}
@@ -205,6 +216,18 @@ export const ExplorerPage: React.FC = () => {
             <Network size={14} />
             <span>Dependency Graph</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("blast-radius")}
+            className={`px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 border transition-colors ${
+              activeTab === "blast-radius"
+                ? "bg-[#ff7a18]/15 border-[#ff7a18]/40 text-[#ff7a18]"
+                : "bg-[#141a21] border-[#222933] text-[#aab2b9] hover:text-white"
+            }`}
+          >
+            <Radar size={14} />
+            <span>Blast Radius</span>
+          </button>
         </div>
       </div>
 
@@ -214,7 +237,74 @@ export const ExplorerPage: React.FC = () => {
         </div>
       )}
 
-      {activeTab === "dependencies" ? (
+      {activeTab === "blast-radius" ? (
+        <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-white">
+                Blast Radius for{" "}
+                <span className="font-mono-code text-[#ff7a18]">
+                  {selectedPath ?? "No file selected"}
+                </span>
+              </h2>
+              <p className="text-xs text-[#aab2b9]">
+                Inspect direct & transitive file dependents and function call sites.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={selectedPath ?? ""}
+                onChange={(e) => {
+                  setSelectedPath(e.target.value);
+                  setSelectedSymbol("");
+                }}
+                className="px-3 py-1.5 rounded-lg bg-[#090b0d] border border-[#222933] text-xs font-mono-code text-white max-w-[260px]"
+              >
+                {files.map((f) => (
+                  <option key={f.id} value={f.file_path}>
+                    {f.file_path}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={selectedSymbol}
+                onChange={(e) => setSelectedSymbol(e.target.value)}
+                className="px-3 py-1.5 rounded-lg bg-[#090b0d] border border-[#222933] text-xs font-mono-code text-[#c7ff35]"
+              >
+                <option value="">All file dependents</option>
+                {(symbols?.functions ?? []).map((fn) => (
+                  <option key={`fn-${fn.name}-${fn.line_start}`} value={fn.name}>
+                    fn: {fn.name}
+                  </option>
+                ))}
+                {(symbols?.classes ?? []).map((cls) => (
+                  <option key={`cls-${cls.name}-${cls.line_start}`} value={cls.name}>
+                    class: {cls.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {blastQuery.isLoading ? (
+            <p className="text-sm text-[#aab2b9]">Computing Blast Radius graph...</p>
+          ) : blastQuery.isError ? (
+            <p className="text-sm text-red-400">{extractApiError(blastQuery.error)}</p>
+          ) : blastQuery.data ? (
+            <BlastRadiusView
+              blastRadius={blastQuery.data}
+              onSelectFile={(fp) => {
+                setSelectedPath(fp);
+                setSelectedSymbol("");
+              }}
+            />
+          ) : (
+            <p className="text-sm text-[#6f7883]">
+              Select an indexed file to compute its Blast Radius.
+            </p>
+          )}
+        </div>
+      ) : activeTab === "dependencies" ? (
         <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-5">
           {depsQuery.isLoading ? (
             <p className="text-sm text-[#aab2b9]">Loading NetworkX dependency graph...</p>

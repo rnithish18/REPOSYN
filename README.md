@@ -23,10 +23,10 @@ REPOSYN is an agentic software repository intelligence platform for developers a
 
 - **Authentication & Ownership Isolation:** Bcrypt password hashing, signed JWT sessions, Fernet-encrypted GitHub token storage, and strict per-user repository access control.
 - **GitHub Repository Ingestion:** Host/URL validation, branch discovery, commit SHA tracking, `.gitignore`-aware filtering, binary/secret exclusion, and size/file-count safety limits.
-- **Syntax-Aware Code Intelligence:** Python `ast` and `tree-sitter-javascript` parsers extracting classes, functions, imports, and exact line ranges, paired with NetworkX dependency graphs and cycle detection.
+- **Syntax-Aware Code Intelligence & Blast Radius:** Python `ast` and `tree-sitter-javascript` parsers extracting classes, functions, imports, and exact line ranges, paired with NetworkX dependency graphs, cycle detection, and interactive **Blast Radius** dependent graphs (`GET /api/v1/repositories/{id}/blast-radius`).
 - **Evidence-Grounded RAG Chat:** Semantic code chunking indexed in ChromaDB with file and line citations—explicitly reporting when evidence is insufficient rather than fabricating answers.
-- **Deterministic Static Analysis & Security:** Integrated Ruff, Bandit, Semgrep, and `detect-secrets` pipelines with automated secret redaction across logs, prompts, and reports.
-- **Test Generation & Code Review:** Syntax-validated `pytest` and JavaScript test generation plus structured maintainability, complexity, and duplication reviews.
+- **Deterministic Static Analysis & Evidence Trail:** Integrated Ruff, Bandit, Semgrep, and `detect-secrets` pipelines with automated secret redaction across logs, prompts, and reports, plus **Evidence Trail** validation (`GET /api/v1/analysis/{job_id}/evidence-trail`) verifying every finding's commit SHA, file existence, and line bounds.
+- **Test Generation, Proof Mode & Code Review:** Syntax-validated `pytest` and JavaScript test generation, **Proof Mode** reproducing-test execution (`POST /api/v1/analysis/{job_id}/findings/{finding_id}/prove`) strictly inside an isolated `--network=none` container with zero host secrets (fail-closed when Docker is unavailable), and structured maintainability reviews.
 - **Web Dashboard & VS Code Extension:** Dark-first developer workspace with Monaco Editor, `@xyflow/react` dependency graphs, Recharts analytics, and native VS Code commands.
 
 ---

@@ -2,6 +2,15 @@
 
 All notable changes to REPOSYN are documented in this file.
 
+## [1.1.0] - 2026-12-13
+
+### Evidence Trail, Blast Radius, Proof Mode & Hardening
+- **Evidence Trail (Item 7):** Added `backend/app/analysis/evidence_trail.py` and `GET /api/v1/analysis/{job_id}/evidence-trail` to validate every finding's commit SHA, indexed file existence, and 1-based line bounds with redacted source excerpts; integrated into `BugsPage.tsx`, `SecurityPage.tsx`, and `FindingCard.tsx`.
+- **Blast Radius (Item 8):** Added `backend/app/parsing/blast_radius.py`, `GET /api/v1/repositories/{repo_id}/blast-radius`, and `BlastRadiusView.tsx` inside `ExplorerPage.tsx` to visualize direct/transitive file dependents and function call sites with `@xyflow/react`.
+- **Proof Mode (Item 9):** Added `backend/app/services/proof_mode.py` and `POST /api/v1/analysis/{job_id}/findings/{finding_id}/prove` to generate reproducing tests and execute them strictly inside a fail-closed, secret-free `--network=none` Docker container (`--read-only`, `--cap-drop=ALL`, `--cpus=0.5`, `--memory=256m`, `--pids-limit=64`).
+- **Reliability & UI Fixes:** Added single-request GitHub zipball archive fallback (`fetch_archive_files`) to avoid unauthenticated per-blob API rate limits, prevented `tree_sitter_javascript` false-positive syntax errors on TypeScript files, recovered orphaned `indexing`/`running` jobs on backend startup, added `backend/pyproject.toml` so full `ruff check .` passes with zero errors, and added a responsive mobile navigation drawer in `Layout.tsx`.
+- **Tests:** Added `backend/tests/test_evidence_blast_proof.py` covering Evidence Trail, Blast Radius, Proof Mode fail-closed container constraints, and end-to-end API routes.
+
 ## [1.0.0] - 2026-12-02
 
 ### Phase 8 — Testing, Live E2E Verification & Delivery (Completed)

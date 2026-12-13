@@ -30,6 +30,7 @@ from app.agents.test_agent import (
     _build_deterministic_python_test,
     select_testable_targets,
 )
+from app.analysis.evidence_trail import build_evidence_trail_for_job
 from app.api.deps import get_current_user, get_owned_repository
 from app.database.session import get_db
 from app.models import (
@@ -48,9 +49,11 @@ from app.schemas.analysis import (
     AnalyticsSummaryResponse,
     ArchitectureResponse,
     CodeReviewResponse,
+    EvidenceTrailResponse,
     FindingListResponse,
     FindingOut,
     GenerateTestsRequest,
+    ProofModeResponse,
     StartAnalysisRequest,
     StartAnalysisResponse,
     TestSuggestionListResponse,
@@ -58,6 +61,7 @@ from app.schemas.analysis import (
     UpdateFindingStatusRequest,
 )
 from app.services.llm_provider import LLMProvider
+from app.services.proof_mode import run_proof_mode_for_finding
 from app.services.report_service import build_repository_report, render_report_markdown
 from app.services.test_validation import validate_generated_test_syntax
 
@@ -340,6 +344,55 @@ def update_finding_status(
     db.commit()
     db.refresh(finding)
     return _to_finding_out(finding)
+
+
+@router.get("/analysis/{job_id}/evidence-trail", response_model=EvidenceTrailResponse)
+def verify_job_evidence_trail(
+    job_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> EvidenceTrailResponse:
+    """Validate every finding's commit, file existence, and line bounds against indexed source."""
+    job = _get_owned_job(job_id, user, db)
+    repo = db.get(Repository, job.repo_id)
+    if repo is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "REPOSITORY_NOT_FOUND", "message": "Repository not found."},
+        )
+    findings = db.scalars(
+        select(Finding).where(Finding.job_id == job.id).order_by(Finding.created_at.asc())
+    ).all()
+    repo_files = db.scalars(select(RepoFile).where(RepoFile.repo_id == repo.id)).all()
+    trail = build_evidence_trail_for_job(list(findings), repo, list(repo_files))
+    return EvidenceTrailResponse(job_id=job.id, **trail)
+
+
+@router.post(
+    "/analysis/{job_id}/findings/{finding_id}/prove",
+    response_model=ProofModeResponse,
+)
+def prove_finding_in_sandbox(
+    job_id: str,
+    finding_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProofModeResponse:
+    """Generate a reproducing test and run it ONLY inside an isolated --network=none container."""
+    job = _get_owned_job(job_id, user, db)
+    finding = db.get(Finding, finding_id)
+    if finding is None or finding.job_id != job.id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "FINDING_NOT_FOUND", "message": "Finding not found for this job."},
+        )
+    repo_files = db.scalars(select(RepoFile).where(RepoFile.repo_id == job.repo_id)).all()
+    result = run_proof_mode_for_finding(finding, list(repo_files))
+    if result["confirmed_bug"]:
+        finding.status = "confirmed"
+        db.add(finding)
+        db.commit()
+    return ProofModeResponse(**result)
 
 
 @router.post("/analysis/{job_id}/review", response_model=CodeReviewResponse)

@@ -1,17 +1,24 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   AlertOctagon,
   AlertTriangle,
+  CheckCircle2,
   FileCode2,
+  FlaskConical,
   Info,
   ShieldAlert,
+  ShieldCheck,
 } from "lucide-react";
-import type { FindingItem } from "../types/api";
+import type { EvidenceTrailItem, FindingItem, ProofModeResponse } from "../types/api";
 
 interface FindingCardProps {
   finding: FindingItem;
   onStatusChange?: (findingId: string, status: string) => void;
   onOpenExplorer?: (repoId: string) => void;
+  evidenceTrail?: EvidenceTrailItem;
+  onProve?: (findingId: string) => void;
+  proveResult?: ProofModeResponse;
+  isProving?: boolean;
 }
 
 const STATUS_OPTIONS = [
@@ -56,7 +63,12 @@ export const FindingCard: React.FC<FindingCardProps> = ({
   finding,
   onStatusChange,
   onOpenExplorer,
+  evidenceTrail,
+  onProve,
+  proveResult,
+  isProving,
 }) => {
+  const [showExcerpt, setShowExcerpt] = useState(false);
   const loc = finding.line_start
     ? finding.line_end && finding.line_end !== finding.line_start
       ? `${finding.file_path}:${finding.line_start}-${finding.line_end}`
@@ -127,6 +139,78 @@ export const FindingCard: React.FC<FindingCardProps> = ({
         <div className="p-3 rounded-lg bg-[#12171e] border border-[#222933] text-xs text-[#c7ff35]">
           <span className="font-semibold">Suggested action: </span>
           <span className="text-[#f4f6f7]">{finding.recommendation}</span>
+        </div>
+      )}
+
+      {(evidenceTrail || onProve) && (
+        <div className="pt-2 border-t border-[#1b222c] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          {evidenceTrail ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border font-mono-code ${
+                  evidenceTrail.evidence_status === "verified"
+                    ? "bg-[#c7ff35]/10 border-[#c7ff35]/40 text-[#c7ff35]"
+                    : "bg-amber-500/10 border-amber-500/40 text-amber-300"
+                }`}
+              >
+                <CheckCircle2 size={11} />
+                <span>evidence: {evidenceTrail.evidence_status}</span>
+              </span>
+              <span className="font-mono-code text-[#6f7883]">
+                commit {evidenceTrail.commit_sha.slice(0, 12)}
+              </span>
+              {evidenceTrail.source_excerpt && (
+                <button
+                  type="button"
+                  onClick={() => setShowExcerpt((v) => !v)}
+                  className="text-[#ff7a18] hover:underline font-mono-code"
+                >
+                  {showExcerpt ? "Hide verified source" : "View verified source"}
+                </button>
+              )}
+            </div>
+          ) : (
+            <span />
+          )}
+
+          {onProve && (
+            <button
+              type="button"
+              disabled={isProving}
+              onClick={() => onProve(finding.id)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#141a21] border border-[#222933] hover:border-[#ff7a18]/50 text-[#f4f6f7] hover:text-[#ff7a18] disabled:opacity-50 font-mono-code"
+            >
+              <FlaskConical size={12} />
+              <span>{isProving ? "Running Sandbox..." : "Prove in Sandbox"}</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {showExcerpt && evidenceTrail?.source_excerpt && (
+        <pre className="p-3 rounded-lg bg-[#090b0d] border border-[#c7ff35]/30 text-[11px] font-mono-code text-[#f4f6f7] overflow-x-auto">
+          {evidenceTrail.source_excerpt}
+        </pre>
+      )}
+
+      {proveResult && (
+        <div className="p-3 rounded-lg bg-[#090b0d] border border-[#222933] space-y-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 font-mono-code text-[#c7ff35]">
+              <ShieldCheck size={13} />
+              <span>
+                Proof Mode: {proveResult.status}
+                {proveResult.container_isolated ? " (isolated container)" : " (host execution blocked)"}
+              </span>
+            </span>
+            <span className="font-mono-code text-[10px] text-[#6f7883]">
+              {proveResult.syntax_status}
+            </span>
+          </div>
+          <p className="text-[11px] text-[#aab2b9]">{proveResult.output}</p>
+          <pre className="p-2.5 rounded bg-[#0c0f13] border border-[#1d242d] text-[11px] font-mono-code text-[#f4f6f7] overflow-x-auto">
+            {proveResult.test_code}
+          </pre>
         </div>
       )}
     </article>

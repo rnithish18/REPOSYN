@@ -3,12 +3,15 @@ import type {
   AnalysisJob,
   AnalyticsSummary,
   ApiErrorShape,
+  BlastRadiusResponse,
   ChatAskResponse,
   ChatMessageItem,
   CodeReviewResponse,
   DependencyGraphResponse,
+  EvidenceTrailResponse,
   FindingItem,
   HealthResponse,
+  ProofModeResponse,
   ProviderSettingsResponse,
   RepoFileContentResponse,
   RepoFileSummary,
@@ -315,6 +318,39 @@ export const fetchAnalyticsSummary = async (): Promise<AnalyticsSummary> => {
 
 export const deleteRepository = async (repoId: string): Promise<void> => {
   await api.delete(`/repositories/${repoId}`);
+};
+
+export const fetchJobEvidenceTrail = async (
+  jobId: string
+): Promise<EvidenceTrailResponse> => {
+  const response = await api.get<EvidenceTrailResponse>(`/analysis/${jobId}/evidence-trail`);
+  return response.data;
+};
+
+export const proveFindingInSandbox = async (
+  jobId: string,
+  findingId: string
+): Promise<ProofModeResponse> => {
+  const response = await api.post<ProofModeResponse>(
+    `/analysis/${jobId}/findings/${findingId}/prove`
+  );
+  return response.data;
+};
+
+export const fetchBlastRadius = async (
+  repoId: string,
+  filePath: string,
+  symbolName?: string,
+  maxDepth = 3
+): Promise<BlastRadiusResponse> => {
+  const response = await api.get<BlastRadiusResponse>(`/repositories/${repoId}/blast-radius`, {
+    params: {
+      file_path: filePath,
+      symbol_name: symbolName || undefined,
+      max_depth: maxDepth,
+    },
+  });
+  return response.data;
 };
 
 export default api;

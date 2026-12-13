@@ -168,3 +168,53 @@ class AnalyticsSummaryResponse(BaseModel):
     category_breakdown: dict[str, int]
     recent_jobs: list[dict[str, Any]]
 
+
+class EvidenceTrailItem(BaseModel):
+    finding_id: str
+    file_path: str
+    commit_sha: str
+    commit_valid: bool
+    file_exists: bool
+    line_start: int | None = None
+    line_end: int | None = None
+    total_lines: int
+    line_valid: bool
+    evidence_status: Literal[
+        "verified",
+        "partial_line_mismatch",
+        "missing_file",
+        "no_line_info",
+    ]
+    source_excerpt: str
+    verification_notes: str
+
+
+class EvidenceTrailResponse(BaseModel):
+    job_id: str
+    repository_id: str
+    commit_sha: str
+    total_checked: int
+    verified_count: int
+    mismatch_count: int
+    no_line_count: int
+    items: list[EvidenceTrailItem]
+
+
+class ProofModeResponse(BaseModel):
+    finding_id: str
+    status: Literal[
+        "reproduced",
+        "not_reproduced",
+        "sandbox_unavailable",
+        "execution_error",
+    ]
+    confirmed_bug: bool
+    framework: str
+    test_code: str
+    syntax_status: str
+    syntax_error: str | None = None
+    container_isolated: bool
+    container_constraints: list[str]
+    exit_code: int | None = None
+    output: str
+

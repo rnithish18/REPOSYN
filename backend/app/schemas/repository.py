@@ -122,3 +122,33 @@ class SymbolSearchResponse(BaseModel):
     repository_id: str
     total: int
     items: list[SymbolSearchEntry]
+
+
+class BlastRadiusNodeOut(BaseModel):
+    id: str
+    label: str
+    file_path: str
+    symbol_name: str | None = None
+    language: str
+    hop: int
+    is_target: bool
+    caller_count: int = 0
+
+
+class BlastRadiusEdgeOut(BaseModel):
+    source: str
+    target: str
+    relation: str
+    hop: int
+
+
+class BlastRadiusResponse(BaseModel):
+    repository_id: str
+    target_file: str
+    symbol_name: str | None = None
+    max_depth: int
+    nodes: list[BlastRadiusNodeOut]
+    edges: list[BlastRadiusEdgeOut]
+    impacted_files: list[dict[str, Any]]
+    impacted_symbols: list[dict[str, Any]]
+    metrics: dict[str, Any]

@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Lock, ShieldAlert } from "lucide-react";
 import { FindingCard } from "../components/FindingCard";
 import {
+  extractApiError,
+  fetchJobEvidenceTrail,
   fetchJobFindings,
   fetchRepositories,
   fetchRepositoryJobs,
@@ -59,6 +61,20 @@ export const SecurityPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["analytics-summary"] });
     },
   });
+
+  const evidenceQuery = useQuery({
+    queryKey: ["evidence-trail", activeJobId],
+    queryFn: () => fetchJobEvidenceTrail(activeJobId!),
+    enabled: Boolean(activeJobId),
+  });
+
+  const evidenceByFindingId = useMemo(() => {
+    const map = new Map<string, NonNullable<typeof evidenceQuery.data>["items"][number]>();
+    for (const item of evidenceQuery.data?.items ?? []) {
+      map.set(item.finding_id, item);
+    }
+    return map;
+  }, [evidenceQuery.data]);
 
   const items = (findingsQuery.data?.items ?? []).filter(
     (f) => !scannerFilter || f.scanner_source === scannerFilter
@@ -127,6 +143,14 @@ export const SecurityPage: React.FC = () => {
         <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-8 text-center text-sm text-[#aab2b9]">
           Run an analysis job first to review security findings.
         </div>
+      ) : findingsQuery.isLoading ? (
+        <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-8 text-center text-sm text-[#aab2b9]">
+          Loading security findings...
+        </div>
+      ) : findingsQuery.isError ? (
+        <div className="rounded-xl bg-[#0f1318] border border-red-500/30 p-8 text-center text-sm text-red-400">
+          {extractApiError(findingsQuery.error)}
+        </div>
       ) : items.length === 0 ? (
         <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-8 text-center text-sm text-[#aab2b9]">
           No security findings matched the selected filters.
@@ -137,6 +161,7 @@ export const SecurityPage: React.FC = () => {
             <FindingCard
               key={finding.id}
               finding={finding}
+              evidenceTrail={evidenceByFindingId.get(finding.id)}
               onStatusChange={(id, status) => statusMutation.mutate({ id, status })}
               onOpenExplorer={(repoId) => {
                 setSelectedRepoId(repoId);

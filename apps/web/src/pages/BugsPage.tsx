@@ -1,15 +1,19 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { Bug, Search } from "lucide-react";
+import { Bug, CheckCircle2, Search } from "lucide-react";
 import { FindingCard } from "../components/FindingCard";
 import {
+  extractApiError,
+  fetchJobEvidenceTrail,
   fetchJobFindings,
   fetchRepositories,
   fetchRepositoryJobs,
+  proveFindingInSandbox,
   updateFindingStatus,
 } from "../services/api";
 import { useAuthStore } from "../store/authStore";
+import type { ProofModeResponse } from "../types/api";
 
 export const BugsPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -58,6 +62,33 @@ export const BugsPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["bug-findings", activeJobId] });
       queryClient.invalidateQueries({ queryKey: ["analytics-summary"] });
     },
+  });
+
+  const [proofResults, setProofResults] = useState<Record<string, ProofModeResponse>>({});
+  const [provingId, setProvingId] = useState<string | null>(null);
+
+  const evidenceQuery = useQuery({
+    queryKey: ["evidence-trail", activeJobId],
+    queryFn: () => fetchJobEvidenceTrail(activeJobId!),
+    enabled: Boolean(activeJobId),
+  });
+
+  const evidenceByFindingId = useMemo(() => {
+    const map = new Map<string, NonNullable<typeof evidenceQuery.data>["items"][number]>();
+    for (const item of evidenceQuery.data?.items ?? []) {
+      map.set(item.finding_id, item);
+    }
+    return map;
+  }, [evidenceQuery.data]);
+
+  const proveMutation = useMutation({
+    mutationFn: (findingId: string) => proveFindingInSandbox(activeJobId!, findingId),
+    onMutate: (findingId) => setProvingId(findingId),
+    onSuccess: (res) => {
+      setProofResults((prev) => ({ ...prev, [res.finding_id]: res }));
+      queryClient.invalidateQueries({ queryKey: ["bug-findings", activeJobId] });
+    },
+    onSettled: () => setProvingId(null),
   });
 
   const bugFindings = (findingsQuery.data?.items ?? []).filter(
@@ -115,9 +146,35 @@ export const BugsPage: React.FC = () => {
         </div>
       </div>
 
+      {evidenceQuery.data && (
+        <div className="p-3.5 rounded-xl bg-[#11161c] border border-[#222933] flex flex-wrap items-center justify-between gap-2 text-xs text-[#aab2b9]">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 size={15} className="text-[#c7ff35]" />
+            <span>
+              Evidence Trail: <strong className="text-white">{evidenceQuery.data.verified_count}</strong> of{" "}
+              <strong className="text-white">{evidenceQuery.data.total_checked}</strong> findings verified against commit{" "}
+              <code className="text-[#c7ff35]">{evidenceQuery.data.commit_sha.slice(0, 12)}</code>
+            </span>
+          </div>
+          {evidenceQuery.data.mismatch_count > 0 && (
+            <span className="text-amber-300 font-mono-code">
+              {evidenceQuery.data.mismatch_count} mismatch(es)
+            </span>
+          )}
+        </div>
+      )}
+
       {!activeJobId ? (
         <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-8 text-center text-sm text-[#aab2b9]">
           Run an analysis job from the Dashboard or AI Agents page to inspect bug findings.
+        </div>
+      ) : findingsQuery.isLoading ? (
+        <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-8 text-center text-sm text-[#aab2b9]">
+          Loading bug findings...
+        </div>
+      ) : findingsQuery.isError ? (
+        <div className="rounded-xl bg-[#0f1318] border border-red-500/30 p-8 text-center text-sm text-red-400">
+          {extractApiError(findingsQuery.error)}
         </div>
       ) : bugFindings.length === 0 ? (
         <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-8 text-center text-sm text-[#aab2b9]">
@@ -129,6 +186,10 @@ export const BugsPage: React.FC = () => {
             <FindingCard
               key={finding.id}
               finding={finding}
+              evidenceTrail={evidenceByFindingId.get(finding.id)}
+              onProve={(id) => proveMutation.mutate(id)}
+              proveResult={proofResults[finding.id]}
+              isProving={provingId === finding.id}
               onStatusChange={(id, status) => statusMutation.mutate({ id, status })}
               onOpenExplorer={(repoId) => {
                 setSelectedRepoId(repoId);
