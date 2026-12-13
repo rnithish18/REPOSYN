@@ -2,15 +2,27 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Query,
+    Response,
+    status,
+)
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.agents.orchestrator import AGENT_NAMES, run_analysis_job_sync
-from app.agents.prompts import TEST_ARCHITECT_SYSTEM, extract_json_object, wrap_untrusted_files
+from app.agents.prompts import (
+    TEST_ARCHITECT_SYSTEM,
+    extract_json_object,
+    wrap_untrusted_files,
+)
 from app.agents.review_agent import run_code_review_agent
 from app.agents.state import AgentGeneratedTestItem
 from app.agents.test_agent import (
@@ -20,7 +32,15 @@ from app.agents.test_agent import (
 )
 from app.api.deps import get_current_user, get_owned_repository
 from app.database.session import get_db
-from app.models import AgentRun, AnalysisJob, Finding, RepoFile, Repository, TestSuggestion, User
+from app.models import (
+    AgentRun,
+    AnalysisJob,
+    Finding,
+    RepoFile,
+    Repository,
+    TestSuggestion,
+    User,
+)
 from app.schemas.analysis import (
     AgentRunOut,
     AnalysisJobListResponse,
@@ -152,12 +172,13 @@ def _to_job_response(job: AnalysisJob, db: Session) -> AnalysisJobResponse:
 )
 def start_repository_analysis(
     background_tasks: BackgroundTasks,
-    payload: StartAnalysisRequest = StartAnalysisRequest(),
+    payload: StartAnalysisRequest | None = None,
     repo: Repository = Depends(get_owned_repository),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> StartAnalysisResponse:
     """Queue a LangGraph five-agent analysis job for an indexed repository."""
+    payload = payload or StartAnalysisRequest()
     if repo.indexing_status != "indexed":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -256,10 +277,10 @@ def cancel_analysis_job(
 @router.get("/analysis/{job_id}/findings", response_model=FindingListResponse)
 def list_job_findings(
     job_id: str,
-    finding_type: Optional[str] = Query(default=None, alias="type"),
-    severity: Optional[str] = Query(default=None),
-    file_path: Optional[str] = Query(default=None),
-    status_filter: Optional[str] = Query(default=None, alias="status"),
+    finding_type: str | None = Query(default=None, alias="type"),
+    severity: str | None = Query(default=None),
+    file_path: str | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
     user: User = Depends(get_current_user),
@@ -415,11 +436,12 @@ async def run_or_fetch_code_review(
 @router.post("/analysis/{job_id}/generate-tests", response_model=TestSuggestionListResponse)
 async def generate_tests_for_job(
     job_id: str,
-    payload: GenerateTestsRequest = GenerateTestsRequest(),
+    payload: GenerateTestsRequest | None = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> TestSuggestionListResponse:
     """Generate syntax-validated pytest or JavaScript unit tests for selected or top functions."""
+    payload = payload or GenerateTestsRequest()
     job = _get_owned_job(job_id, user, db)
     file_rows = db.scalars(select(RepoFile).where(RepoFile.repo_id == job.repo_id)).all()
 
@@ -455,7 +477,7 @@ async def generate_tests_for_job(
             },
         )
 
-    generated: List[AgentGeneratedTestItem] = []
+    generated: list[AgentGeneratedTestItem] = []
     llm = LLMProvider()
     context = wrap_untrusted_files(files_payload, max_chars=10000)
     prompt = (
@@ -502,7 +524,7 @@ async def generate_tests_for_job(
             else:
                 generated.append(_build_deterministic_js_test(fp, fn))
 
-    created_rows: List[TestSuggestion] = []
+    created_rows: list[TestSuggestion] = []
     for item in generated:
         row = TestSuggestion(
             repo_id=job.repo_id,
@@ -570,12 +592,12 @@ def get_repository_architecture(
 @router.get("/repositories/{repo_id}/report")
 def get_repository_report(
     format: str = Query(default="json", pattern="^(json|markdown)$"),
-    job_id: Optional[str] = Query(default=None),
+    job_id: str | None = Query(default=None),
     repo: Repository = Depends(get_owned_repository),
     db: Session = Depends(get_db),
 ) -> Response:
     """Retrieve or export a complete JSON or Markdown repository intelligence report."""
-    job: Optional[AnalysisJob] = None
+    job: AnalysisJob | None = None
     if job_id:
         job = db.get(AnalysisJob, job_id)
         if job is None or job.repo_id != repo.id:
@@ -612,7 +634,7 @@ def get_analytics_summary(
     ).all()
     job_ids = [j.id for j in jobs]
 
-    findings: List[Finding] = []
+    findings: list[Finding] = []
     tests_count = 0
     if job_ids:
         findings = list(
@@ -625,8 +647,8 @@ def get_analytics_summary(
             or 0
         )
 
-    sev_breakdown: Dict[str, int] = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
-    cat_breakdown: Dict[str, int] = {}
+    sev_breakdown: dict[str, int] = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
+    cat_breakdown: dict[str, int] = {}
     open_bugs = 0
     sec_count = 0
     rev_count = 0
@@ -641,7 +663,7 @@ def get_analytics_summary(
         if f.type == "code_review":
             rev_count += 1
 
-    recent_jobs: List[Dict[str, Any]] = []
+    recent_jobs: list[dict[str, Any]] = []
     for j in jobs[:12]:
         duration_sec = None
         if j.started_at and j.completed_at:

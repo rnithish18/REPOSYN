@@ -9,12 +9,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+import app.models
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
 from app.database.base import Base
-from app.database.session import check_database_connection, get_engine
-import app.models  # noqa: F401
+from app.database.session import check_database_connection, get_engine, get_session_factory
+from app.models import AnalysisJob, Repository
 
 logger = get_logger("main")
 
@@ -25,6 +26,20 @@ async def lifespan(_app: FastAPI):
     db_ok, detail = check_database_connection()
     if db_ok:
         Base.metadata.create_all(bind=get_engine())
+        with get_session_factory()() as db:
+            stale_repos = db.query(Repository).filter(Repository.indexing_status == "indexing").all()
+            for r in stale_repos:
+                r.indexing_status = "failed"
+                r.index_error = "Interrupted by server restart. Please re-index."
+            stale_jobs = (
+                db.query(AnalysisJob).filter(AnalysisJob.status.in_(["queued", "running"])).all()
+            )
+            for j in stale_jobs:
+                j.status = "failed"
+                j.current_stage = "failed"
+                j.error_message = "Interrupted by server restart. Please run analysis again."
+            if stale_repos or stale_jobs:
+                db.commit()
         logger.info("Database verified (%s) and schema ensured.", detail)
     else:
         logger.warning("Database connection unavailable during startup (%s).", detail)

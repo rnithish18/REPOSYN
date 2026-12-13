@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import operator
-from typing import Annotated, Any, Dict, List, Literal, Optional, TypedDict
+from typing import Annotated, Any, Literal, TypedDict
 
 from pydantic import BaseModel, Field, field_validator
-
 
 SeverityLevel = Literal["critical", "high", "medium", "low", "info"]
 FindingType = Literal["bug", "security", "code_review", "parser_warning"]
@@ -28,13 +27,13 @@ class AgentFindingItem(BaseModel):
     title: str = Field(min_length=3, max_length=290)
     description: str
     file_path: str
-    line_start: Optional[int] = Field(default=None, ge=1)
-    line_end: Optional[int] = Field(default=None, ge=1)
+    line_start: int | None = Field(default=None, ge=1)
+    line_end: int | None = Field(default=None, ge=1)
     evidence: str = ""
-    reproduction_scenario: Optional[str] = None
+    reproduction_scenario: str | None = None
     recommendation: str = ""
     scanner_source: str = "agent"
-    rule_id: Optional[str] = None
+    rule_id: str | None = None
     confidence: float = Field(default=0.6, ge=0.0, le=1.0)
     verification_status: VerificationStatus = "needs_review"
 
@@ -51,19 +50,19 @@ class AgentGeneratedTestItem(BaseModel):
     framework: Literal["pytest", "vitest", "jest"] = "pytest"
     language: Literal["python", "javascript", "typescript"] = "python"
     test_code: str
-    test_plan: Dict[str, Any] = Field(default_factory=dict)
-    edge_cases: List[str] = Field(default_factory=list)
+    test_plan: dict[str, Any] = Field(default_factory=dict)
+    edge_cases: list[str] = Field(default_factory=list)
     validation_status: Literal["syntax_valid", "syntax_invalid", "not_checked"] = "not_checked"
-    validation_error: Optional[str] = None
+    validation_error: str | None = None
 
 
 class RepositoryIntelligenceResult(BaseModel):
     overview: str
     architecture_summary: str
-    entry_points: List[str] = Field(default_factory=list)
-    module_descriptions: List[Dict[str, str]] = Field(default_factory=list)
-    key_dependencies: List[str] = Field(default_factory=list)
-    evidence_references: List[str] = Field(default_factory=list)
+    entry_points: list[str] = Field(default_factory=list)
+    module_descriptions: list[dict[str, str]] = Field(default_factory=list)
+    key_dependencies: list[str] = Field(default_factory=list)
+    evidence_references: list[str] = Field(default_factory=list)
 
 
 class AgentExecutionSummary(BaseModel):
@@ -76,11 +75,11 @@ class AgentExecutionSummary(BaseModel):
         "cancelled",
     ]
     provider_mode: str = "deterministic_only"
-    model_used: Optional[str] = None
+    model_used: str | None = None
     duration_ms: int = 0
     summary_text: str = ""
-    metrics: Dict[str, Any] = Field(default_factory=dict)
-    error_message: Optional[str] = None
+    metrics: dict[str, Any] = Field(default_factory=dict)
+    error_message: str | None = None
 
 
 class OrchestratorState(TypedDict, total=False):
@@ -88,16 +87,16 @@ class OrchestratorState(TypedDict, total=False):
     repo_id: str
     user_id: str
     preferred_provider: str
-    preferred_model: Optional[str]
-    options: Dict[str, bool]
-    repo_metadata: Dict[str, Any]
-    files: List[Dict[str, Any]]
-    dependency_edges: List[Dict[str, Any]]
-    static_signals: List[Dict[str, Any]]
-    scanner_metadata: Dict[str, Any]
-    architecture_report: Dict[str, Any]
+    preferred_model: str | None
+    options: dict[str, bool]
+    repo_metadata: dict[str, Any]
+    files: list[dict[str, Any]]
+    dependency_edges: list[dict[str, Any]]
+    static_signals: list[dict[str, Any]]
+    scanner_metadata: dict[str, Any]
+    architecture_report: dict[str, Any]
     cancelled: bool
-    findings: Annotated[List[Dict[str, Any]], operator.add]
-    test_suggestions: Annotated[List[Dict[str, Any]], operator.add]
-    agent_summaries: Annotated[List[Dict[str, Any]], operator.add]
-    warnings: Annotated[List[str], operator.add]
+    findings: Annotated[list[dict[str, Any]], operator.add]
+    test_suggestions: Annotated[list[dict[str, Any]], operator.add]
+    agent_summaries: Annotated[list[dict[str, Any]], operator.add]
+    warnings: Annotated[list[str], operator.add]

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-import jwt
 from sqlalchemy.orm import Session
 
 from app.core.security import decode_access_token

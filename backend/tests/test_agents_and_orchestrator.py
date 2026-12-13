@@ -3,17 +3,17 @@
 from __future__ import annotations
 
 import base64
-from typing import Any, Dict
+from typing import Any
 
-from fastapi.testclient import TestClient
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 import app.agents.orchestrator as orchestrator_mod
 from app.ingestion.github import GitHubClient
 
 
-def _setup_indexed_repo(client: TestClient, monkeypatch: pytest.MonkeyPatch, email: str) -> tuple[Dict[str, str], str]:
+def _setup_indexed_repo(client: TestClient, monkeypatch: pytest.MonkeyPatch, email: str) -> tuple[dict[str, str], str]:
     files = {
         "sha_main": (
             "def process_items(items=[]):\n"
@@ -130,7 +130,7 @@ def test_partial_agent_failure_preserves_other_agent_results(
 ) -> None:
     headers, repo_id = _setup_indexed_repo(client, monkeypatch, "agents2@example.com")
 
-    async def crashing_bug_hunter(state: Any) -> Dict[str, Any]:
+    async def crashing_bug_hunter(state: Any) -> dict[str, Any]:
         raise RuntimeError("Simulated bug hunter provider crash")
 
     monkeypatch.setattr(orchestrator_mod, "run_bug_hunter_agent", crashing_bug_hunter)

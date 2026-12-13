@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import select
@@ -51,7 +51,7 @@ from app.services.test_validation import validate_generated_test_syntax
 router = APIRouter(prefix="/vscode", tags=["VS Code Extension"])
 
 
-def _normalize_vscode_file(payload: VSCodeFileRequest) -> Tuple[str, str]:
+def _normalize_vscode_file(payload: VSCodeFileRequest) -> tuple[str, str]:
     try:
         clean_path = sanitize_repo_path(payload.file_path.replace("\\", "/").lstrip("/"))
     except ValueError:
@@ -66,7 +66,7 @@ def _normalize_vscode_file(payload: VSCodeFileRequest) -> Tuple[str, str]:
 
 async def _scan_single_file(
     clean_path: str, lang: str, content: str
-) -> Tuple[Dict[str, Any] | None, List[Dict[str, Any]]]:
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
     symbols = parse_source_file(clean_path, lang, content)
     file_entry = {
         "file_path": clean_path,
@@ -76,7 +76,7 @@ async def _scan_single_file(
     }
     static_signals, _meta = await run_static_scanners([file_entry])
 
-    raw_findings: List[Dict[str, Any]] = []
+    raw_findings: list[dict[str, Any]] = []
     for sig in static_signals:
         raw_findings.append({**sig, "agent": sig.get("type", "static_analysis")})
 
@@ -232,7 +232,7 @@ async def vscode_generate_tests(
     }
     targets = select_testable_targets([file_entry], max_targets=4)
 
-    tests: List[Dict[str, Any]] = []
+    tests: list[dict[str, Any]] = []
     provider_used = "deterministic_only"
 
     if targets:
@@ -313,8 +313,8 @@ def vscode_analyze_workspace(
     settings = get_settings()
     ws_slug = "".join(c if c.isalnum() or c in "-_" else "-" for c in payload.workspace_name.strip())[:80] or "workspace"
 
-    accepted: List[Tuple[str, str, str]] = []
-    skipped: Dict[str, int] = {}
+    accepted: list[tuple[str, str, str]] = []
+    skipped: dict[str, int] = {}
     total_bytes = 0
 
     for item in payload.files:

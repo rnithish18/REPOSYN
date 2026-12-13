@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import PurePosixPath
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
 
 from app.parsing.javascript_parser import parse_javascript_source
 from app.parsing.python_parser import parse_python_source
@@ -27,7 +28,7 @@ _ENTRY_FILENAMES = {
 }
 
 
-def parse_source_file(file_path: str, language: str, source: str) -> Optional[Dict[str, Any]]:
+def parse_source_file(file_path: str, language: str, source: str) -> dict[str, Any] | None:
     """Parse supported source code languages into structured AST/Tree-sitter metadata."""
     if language == "python":
         return parse_python_source(source, file_path=file_path)
@@ -37,15 +38,15 @@ def parse_source_file(file_path: str, language: str, source: str) -> Optional[Di
 
 
 def summarize_repository_code(
-    files_with_symbols: Sequence[Tuple[str, str, Optional[Dict[str, Any]]]]
-) -> Dict[str, Any]:
+    files_with_symbols: Sequence[tuple[str, str, dict[str, Any] | None]]
+) -> dict[str, Any]:
     """Compute repository-wide structural intelligence from parsed files."""
     total_classes = 0
     total_functions = 0
     total_imports = 0
-    parser_warnings: List[Dict[str, Any]] = []
-    entry_points: List[str] = []
-    complex_functions: List[Dict[str, Any]] = []
+    parser_warnings: list[dict[str, Any]] = []
+    entry_points: list[str] = []
+    complex_functions: list[dict[str, Any]] = []
 
     for file_path, language, symbols in files_with_symbols:
         name = PurePosixPath(file_path).name

@@ -3,18 +3,27 @@
 from __future__ import annotations
 
 import ast
+import logging
 import time
-from typing import Any, Dict, List
+from typing import Any
 
-from app.agents.prompts import SECURITY_GUARDIAN_SYSTEM, extract_json_object, wrap_untrusted_files
+from pydantic import ValidationError
+
+from app.agents.prompts import (
+    SECURITY_GUARDIAN_SYSTEM,
+    extract_json_object,
+    wrap_untrusted_files,
+)
 from app.agents.state import AgentExecutionSummary, AgentFindingItem, OrchestratorState
 from app.core.redaction import redact_secrets
 from app.services.llm_provider import LLMProvider
 
+logger = logging.getLogger(__name__)
 
-def _scan_python_security_ast(file_path: str, source: str) -> List[AgentFindingItem]:
+
+def _scan_python_security_ast(file_path: str, source: str) -> list[AgentFindingItem]:
     """Deterministic AST check for high-risk Python calls (supplementing Bandit/Semgrep)."""
-    items: List[AgentFindingItem] = []
+    items: list[AgentFindingItem] = []
     try:
         tree = ast.parse(source, filename=file_path)
     except SyntaxError:
@@ -103,7 +112,7 @@ def _scan_python_security_ast(file_path: str, source: str) -> List[AgentFindingI
     return items
 
 
-async def run_security_guardian_agent(state: OrchestratorState) -> Dict[str, Any]:
+async def run_security_guardian_agent(state: OrchestratorState) -> dict[str, Any]:
     """Correlate Bandit/Semgrep/detect-secrets findings, redact secrets, and review risky paths."""
     t0 = time.perf_counter()
     options = state.get("options") or {}
@@ -117,7 +126,7 @@ async def run_security_guardian_agent(state: OrchestratorState) -> Dict[str, Any
 
     files = state.get("files", [])
     known_paths = {f["file_path"] for f in files}
-    findings: List[AgentFindingItem] = []
+    findings: list[AgentFindingItem] = []
 
     # 1. Consume deterministic security scanner results (Bandit, Semgrep, detect-secrets)
     for sig in state.get("static_signals", []):
@@ -130,7 +139,8 @@ async def run_security_guardian_agent(state: OrchestratorState) -> Dict[str, Any
                     "description": redact_secrets(str(sig.get("description") or "")),
                 }
                 findings.append(AgentFindingItem(**safe_sig))
-            except Exception:
+            except (ValidationError, TypeError, ValueError) as exc:
+                logger.debug("Skipping invalid security signal: %s", exc)
                 continue
 
     # 2. Deterministic AST security pattern check
@@ -140,7 +150,7 @@ async def run_security_guardian_agent(state: OrchestratorState) -> Dict[str, Any
 
     provider_mode = "deterministic_only"
     model_used = None
-    warnings: List[str] = []
+    warnings: list[str] = []
 
     code_files = [f for f in files if f.get("language") in ("python", "javascript", "typescript")]
     if code_files:
@@ -197,7 +207,8 @@ async def run_security_guardian_agent(state: OrchestratorState) -> Dict[str, Any
                                 verification_status="needs_review",
                             )
                         )
-                    except Exception:
+                    except (ValidationError, TypeError, ValueError) as exc:
+                        logger.debug("Skipping invalid LLM security finding: %s", exc)
                         continue
             else:
                 warnings.append("Security Guardian LLM JSON invalid; retaining deterministic scanner findings.")

@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import tree_sitter
 import tree_sitter_javascript
-
 
 _BRANCH_NODE_TYPES = {
     "if_statement",
@@ -37,10 +36,10 @@ def _strip_quotes(raw: str) -> str:
     return raw.strip().strip("'\"`")
 
 
-def _extract_params(source_bytes: bytes, params_node: tree_sitter.Node | None) -> List[str]:
+def _extract_params(source_bytes: bytes, params_node: tree_sitter.Node | None) -> list[str]:
     if params_node is None:
         return []
-    params: List[str] = []
+    params: list[str] = []
     for child in params_node.named_children:
         text = _node_text(source_bytes, child).strip()
         if text:
@@ -63,8 +62,8 @@ def _estimate_js_complexity(source_bytes: bytes, root: tree_sitter.Node) -> int:
     return score
 
 
-def _collect_syntax_warnings(root: tree_sitter.Node) -> List[Dict[str, Any]]:
-    warnings: List[Dict[str, Any]] = []
+def _collect_syntax_warnings(root: tree_sitter.Node) -> list[dict[str, Any]]:
+    warnings: list[dict[str, Any]] = []
     seen_lines: set[int] = set()
     stack = [root]
     while stack:
@@ -88,7 +87,7 @@ def _collect_syntax_warnings(root: tree_sitter.Node) -> List[Dict[str, Any]]:
 
 def _extract_require_source(
     source_bytes: bytes, call_node: tree_sitter.Node
-) -> Optional[str]:
+) -> str | None:
     fn_node = call_node.child_by_field_name("function")
     if fn_node is None:
         return None
@@ -106,10 +105,10 @@ def _extract_require_source(
 
 def parse_javascript_source(
     source: str, file_path: str = "<unknown>", language_label: str = "javascript"
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Parse JavaScript/JSX source via Tree-sitter into structured symbol metadata."""
     lines = source.splitlines()
-    result: Dict[str, Any] = {
+    result: dict[str, Any] = {
         "language": language_label,
         "file_path": file_path,
         "line_count": len(lines),
@@ -128,12 +127,14 @@ def parse_javascript_source(
     tree = parser.parse(source_bytes)
     root = tree.root_node
 
-    if root.has_error:
+    # tree-sitter-javascript does not support TypeScript type annotations/interfaces,
+    # so only emit syntax-error warnings for actual JavaScript/JSX files.
+    if root.has_error and language_label != "typescript":
         result["warnings"] = _collect_syntax_warnings(root)
 
     def _visit_fn_record(
-        name: str, fn_node: tree_sitter.Node, container_node: Optional[tree_sitter.Node] = None
-    ) -> Dict[str, Any]:
+        name: str, fn_node: tree_sitter.Node, container_node: tree_sitter.Node | None = None
+    ) -> dict[str, Any]:
         span_node = container_node or fn_node
         header = _node_text(source_bytes, fn_node)[:32]
         return {
@@ -145,11 +146,11 @@ def parse_javascript_source(
             "complexity": _estimate_js_complexity(source_bytes, fn_node),
         }
 
-    def _handle_class(class_node: tree_sitter.Node, outer_node: Optional[tree_sitter.Node] = None) -> None:
+    def _handle_class(class_node: tree_sitter.Node, outer_node: tree_sitter.Node | None = None) -> None:
         name_node = class_node.child_by_field_name("name")
         class_name = _node_text(source_bytes, name_node).strip() or "AnonymousClass"
         body_node = class_node.child_by_field_name("body")
-        methods: List[Dict[str, Any]] = []
+        methods: list[dict[str, Any]] = []
         if body_node is not None:
             for member in body_node.named_children:
                 if member.type == "method_definition":

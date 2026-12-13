@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import base64
-from dataclasses import dataclass
+import io
 import re
-from typing import Dict, List, Optional, Tuple
+import zipfile
+from dataclasses import dataclass
 from urllib.parse import urlparse
 
 import httpx
@@ -75,8 +76,7 @@ def validate_github_url(repo_url: str) -> ParsedGitHubUrl:
         )
 
     owner, repo_name = segments[0], segments[1]
-    if repo_name.endswith(".git"):
-        repo_name = repo_name[:-4]
+    repo_name = repo_name.removesuffix(".git")
 
     if not OWNER_REPO_RE.match(owner) or not OWNER_REPO_RE.match(repo_name):
         raise GitHubIntegrationError(
@@ -96,12 +96,7 @@ def validate_branch_name(branch: str) -> str:
     """Validate a git branch name against traversal or injection characters."""
     cleaned = branch.strip()
     if (
-        not cleaned
-        or ".." in cleaned
-        or cleaned.startswith("-")
-        or cleaned.startswith("/")
-        or cleaned.endswith("/")
-        or not BRANCH_RE.match(cleaned)
+        not cleaned or ".." in cleaned or cleaned.startswith(("-", "/")) or cleaned.endswith("/") or not BRANCH_RE.match(cleaned)
     ):
         raise GitHubIntegrationError(
             "Invalid branch name specified.", status_code=400, code="INVALID_BRANCH"
@@ -115,11 +110,11 @@ class GitHubRepoMetadata:
     name: str
     canonical_url: str
     default_branch: str
-    description: Optional[str]
+    description: str | None
     private: bool
-    branches: List[str]
+    branches: list[str]
     selected_branch: str
-    commit_sha: Optional[str]
+    commit_sha: str | None
 
 
 @dataclass
@@ -134,10 +129,10 @@ class GitHubClient:
 
     API_BASE = "https://api.github.com"
 
-    def __init__(self, token: Optional[str] = None) -> None:
+    def __init__(self, token: str | None = None) -> None:
         settings = get_settings()
         effective_token = (token or settings.github_token or "").strip()
-        self._headers: Dict[str, str] = {
+        self._headers: dict[str, str] = {
             "Accept": "application/vnd.github+json",
             "User-Agent": "REPOSYN/1.0",
             "X-GitHub-Api-Version": "2022-11-28",
@@ -199,7 +194,7 @@ class GitHubClient:
         return response
 
     async def inspect_repository(
-        self, owner: str, name: str, requested_branch: Optional[str] = None
+        self, owner: str, name: str, requested_branch: str | None = None
     ) -> GitHubRepoMetadata:
         repo_resp = await self._request("GET", f"/repos/{owner}/{name}")
         repo_json = repo_resp.json()
@@ -238,32 +233,44 @@ class GitHubClient:
 
     async def fetch_tree(
         self, owner: str, name: str, branch_or_sha: str
-    ) -> Tuple[str, List[GitHubTreeEntry], bool]:
+    ) -> tuple[str, list[GitHubTreeEntry], bool]:
         branch_clean = validate_branch_name(branch_or_sha)
-        branch_resp = await self._request(
-            "GET", f"/repos/{owner}/{name}/branches/{branch_clean}"
-        )
-        commit_sha = (branch_resp.json().get("commit") or {}).get("sha") or branch_clean
+        try:
+            branch_resp = await self._request(
+                "GET", f"/repos/{owner}/{name}/branches/{branch_clean}"
+            )
+            commit_sha = (branch_resp.json().get("commit") or {}).get("sha") or branch_clean
 
-        tree_resp = await self._request(
-            "GET",
-            f"/repos/{owner}/{name}/git/trees/{commit_sha}",
-            params={"recursive": "1"},
-        )
-        tree_json = tree_resp.json()
-        entries: List[GitHubTreeEntry] = []
-        for item in tree_json.get("tree", []):
-            if item.get("type") == "blob" and item.get("path"):
-                entries.append(
-                    GitHubTreeEntry(
-                        path=item["path"],
-                        sha=item.get("sha", ""),
-                        size=int(item.get("size") or 0),
+            tree_resp = await self._request(
+                "GET",
+                f"/repos/{owner}/{name}/git/trees/{commit_sha}",
+                params={"recursive": "1"},
+            )
+            tree_json = tree_resp.json()
+            entries: list[GitHubTreeEntry] = []
+            for item in tree_json.get("tree", []):
+                if item.get("type") == "blob" and item.get("path"):
+                    entries.append(
+                        GitHubTreeEntry(
+                            path=item["path"],
+                            sha=item.get("sha", ""),
+                            size=int(item.get("size") or 0),
+                        )
                     )
-                )
-        return commit_sha, entries, bool(tree_json.get("truncated", False))
+            return commit_sha, entries, bool(tree_json.get("truncated", False))
+        except GitHubIntegrationError as exc:
+            if exc.code != "GITHUB_RATE_LIMIT":
+                raise
+            archive_files = await self.fetch_archive_files(owner, name, branch_clean)
+            if not archive_files:
+                raise
+            entries = [
+                GitHubTreeEntry(path=p, sha="", size=len(text.encode("utf-8")))
+                for p, text in sorted(archive_files.items())
+            ]
+            return branch_clean, entries, False
 
-    async def fetch_blob_text(self, owner: str, name: str, blob_sha: str) -> Optional[str]:
+    async def fetch_blob_text(self, owner: str, name: str, blob_sha: str) -> str | None:
         resp = await self._request("GET", f"/repos/{owner}/{name}/git/blobs/{blob_sha}")
         data = resp.json()
         encoding = data.get("encoding")
@@ -277,3 +284,56 @@ class GitHubClient:
             except UnicodeDecodeError:
                 return None
         return content if "\x00" not in content else None
+
+    async def fetch_archive_files(
+        self,
+        owner: str,
+        name: str,
+        ref: str,
+        *,
+        max_zip_bytes: int = 25_000_000,
+    ) -> dict[str, str] | None:
+        """Download repository archive in one HTTP request to avoid per-blob API rate limits."""
+        ref_clean = validate_branch_name(ref)
+        has_auth = "Authorization" in self._headers
+        url = (
+            f"{self.API_BASE}/repos/{owner}/{name}/zipball/{ref_clean}"
+            if has_auth
+            else f"https://codeload.github.com/{owner}/{name}/zip/{ref_clean}"
+        )
+        headers = dict(self._headers) if has_auth else {"User-Agent": "REPOSYN/1.0"}
+        try:
+            async with httpx.AsyncClient(
+                timeout=max(self._timeout, 45.0),
+                follow_redirects=True,
+            ) as client:
+                resp = await client.get(url, headers=headers)
+        except httpx.HTTPError as exc:
+            logger.info("Archive fetch fallback unavailable for %s/%s: %s", owner, name, type(exc).__name__)
+            return None
+
+        if resp.status_code != 200 or len(resp.content) > max_zip_bytes:
+            return None
+
+        try:
+            extracted: dict[str, str] = {}
+            with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
+                for info in zf.infolist()[:3000]:
+                    if info.is_dir() or info.file_size > 500_000:
+                        continue
+                    parts = info.filename.split("/", 1)
+                    if len(parts) < 2 or not parts[1]:
+                        continue
+                    rel_path = parts[1].replace("\\", "/").lstrip("/")
+                    if not rel_path or ".." in rel_path.split("/"):
+                        continue
+                    raw_bytes = zf.read(info)
+                    if b"\x00" in raw_bytes:
+                        continue
+                    try:
+                        extracted[rel_path] = raw_bytes.decode("utf-8")
+                    except UnicodeDecodeError:
+                        continue
+            return extracted
+        except (zipfile.BadZipFile, OSError, ValueError):
+            return None

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -20,14 +19,14 @@ class ChatCitation(BaseModel):
 class ChatAskRequest(BaseModel):
     question: str = Field(min_length=2, max_length=2000)
     top_k: int = Field(default=6, ge=1, le=12)
-    language: Optional[str] = Field(default=None, max_length=40)
+    language: str | None = Field(default=None, max_length=40)
 
 
 class ChatMessageOut(BaseModel):
     id: str
     role: str
     message: str
-    citations: List[ChatCitation] = Field(default_factory=list)
+    citations: list[ChatCitation] = Field(default_factory=list)
     provider_used: str
     created_at: datetime
 
@@ -35,14 +34,14 @@ class ChatMessageOut(BaseModel):
 class ChatAskResponse(BaseModel):
     repository_id: str
     answer: str
-    citations: List[ChatCitation]
+    citations: list[ChatCitation]
     sufficient_evidence: bool
     provider_used: str
-    model_used: Optional[str] = None
-    notice: Optional[str] = None
+    model_used: str | None = None
+    notice: str | None = None
     message_id: str
 
 
 class ChatHistoryResponse(BaseModel):
     repository_id: str
-    items: List[ChatMessageOut]
+    items: list[ChatMessageOut]

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import base64
-from typing import Any, Dict
+from typing import Any
 
-from fastapi.testclient import TestClient
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 from app.ingestion.github import GitHubClient
 from app.services.test_validation import validate_generated_test_syntax
@@ -15,7 +15,7 @@ from app.services.test_validation import validate_generated_test_syntax
 
 def _connect_and_index_vulnerable_repo(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, email: str
-) -> tuple[Dict[str, str], str]:
+) -> tuple[dict[str, str], str]:
     vulnerable_py = (
         "import os\n"
         "import subprocess\n"

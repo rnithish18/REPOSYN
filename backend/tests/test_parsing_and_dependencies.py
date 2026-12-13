@@ -5,9 +5,9 @@ from __future__ import annotations
 import base64
 from typing import Any
 
-from fastapi.testclient import TestClient
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 from app.ingestion.github import GitHubClient
 from app.parsing.dependency_graph import build_dependency_graph

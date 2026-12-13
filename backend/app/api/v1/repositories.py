@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import List, Optional
-
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -11,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user, get_owned_repository
 from app.core.security import decrypt_secret
 from app.database.session import get_db
+from app.indexing.vector_store import delete_repository_vectors
 from app.ingestion.file_filter import sanitize_repo_path
 from app.ingestion.github import (
     GitHubClient,
@@ -22,7 +21,6 @@ from app.ingestion.repository_loader import (
     persist_parsed_files_and_graph,
     run_repository_indexing_sync,
 )
-from app.indexing.vector_store import delete_repository_vectors
 from app.models import DependencyEdge, RepoFile, Repository, User
 from app.samples.sample_repo import SAMPLE_REPO_FILES
 from app.schemas.repository import (
@@ -269,8 +267,8 @@ def start_indexing(
 
 @router.get("/{repo_id}/files", response_model=RepoFileListResponse)
 def list_repository_files(
-    search: Optional[str] = Query(default=None, max_length=200),
-    language: Optional[str] = Query(default=None, max_length=40),
+    search: str | None = Query(default=None, max_length=200),
+    language: str | None = Query(default=None, max_length=40),
     repo: Repository = Depends(get_owned_repository),
     db: Session = Depends(get_db),
 ) -> RepoFileListResponse:
@@ -364,7 +362,7 @@ def get_repository_dependencies(
     in_deg: dict[str, int] = {f.file_path: 0 for f in files}
     out_deg: dict[str, int] = {f.file_path: 0 for f in files}
 
-    edge_outs: List[DependencyEdgeOut] = []
+    edge_outs: list[DependencyEdgeOut] = []
     for edge in edges:
         if edge.relation != "external_package":
             if edge.source_file in out_deg:
@@ -411,7 +409,7 @@ def get_repository_dependencies(
 
 @router.get("/{repo_id}/symbols", response_model=SymbolSearchResponse)
 def search_repository_symbols(
-    q: Optional[str] = Query(default=None, max_length=120),
+    q: str | None = Query(default=None, max_length=120),
     repo: Repository = Depends(get_owned_repository),
     db: Session = Depends(get_db),
 ) -> SymbolSearchResponse:
@@ -420,7 +418,7 @@ def search_repository_symbols(
         select(RepoFile).where(RepoFile.repo_id == repo.id).order_by(RepoFile.file_path.asc())
     ).all()
     query = q.strip().lower() if q else ""
-    items: List[SymbolSearchEntry] = []
+    items: list[SymbolSearchEntry] = []
 
     for f in files:
         sym = f.symbols_json or {}

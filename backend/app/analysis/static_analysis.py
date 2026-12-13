@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import asyncio
-from concurrent.futures import ThreadPoolExecutor
-from functools import lru_cache
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
-from typing import Any, Dict, List, Optional, Tuple
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
@@ -21,7 +21,7 @@ from app.ingestion.file_filter import sanitize_repo_path
 logger = get_logger("static_analysis")
 
 
-def _find_cli(name: str) -> Optional[str]:
+def _find_cli(name: str) -> str | None:
     py_dir = Path(sys.executable).resolve().parent
     for candidate in (py_dir / f"{name}.exe", py_dir / name):
         if candidate.exists():
@@ -29,9 +29,9 @@ def _find_cli(name: str) -> Optional[str]:
     return shutil.which(name)
 
 
-def _materialize_temp_repo(root: Path, files: List[Dict[str, Any]]) -> Dict[str, str]:
+def _materialize_temp_repo(root: Path, files: list[dict[str, Any]]) -> dict[str, str]:
     """Write sanitized repository files into an isolated temporary directory."""
-    rel_map: Dict[str, str] = {}
+    rel_map: dict[str, str] = {}
     for f in files:
         raw_path = str(f.get("file_path") or "")
         try:
@@ -53,14 +53,15 @@ def _to_rel_path(raw_path: str, root: Path) -> str:
         resolved = Path(raw_path).resolve()
         rel = resolved.relative_to(root.resolve())
         return rel.as_posix()
-    except Exception:
+    except ValueError:
         return raw_path.replace("\\", "/").lstrip("./")
 
 
-def _run_subprocess(cmd: List[str], cwd: Path, timeout: int) -> Tuple[int, str, str]:
+def _run_subprocess(cmd: list[str], cwd: Path, timeout: int) -> tuple[int, str, str]:
     proc = subprocess.run(
         cmd,
         cwd=str(cwd),
+        check=False,
         capture_output=True,
         text=True,
         timeout=timeout,
@@ -75,6 +76,7 @@ def _cached_tool_version(binary_path: str) -> str:
     try:
         proc = subprocess.run(
             [binary_path, "--version"],
+            check=False,
             capture_output=True,
             text=True,
             timeout=10,
@@ -83,16 +85,16 @@ def _cached_tool_version(binary_path: str) -> str:
         )
         first = (proc.stdout or proc.stderr or "").strip().splitlines()
         return first[0].strip() if first else "installed"
-    except Exception:
+    except (OSError, subprocess.SubprocessError):
         return "installed"
 
 
-def _run_ruff(temp_dir: Path, timeout: int) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+def _run_ruff(temp_dir: Path, timeout: int) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     ruff_bin = _find_cli("ruff")
     if not ruff_bin:
         return [], {"available": False, "reason": "Ruff binary not installed"}
 
-    signals: List[Dict[str, Any]] = []
+    signals: list[dict[str, Any]] = []
     try:
         ver_out = _cached_tool_version(ruff_bin)
         _rc, stdout, _stderr = _run_subprocess(
@@ -149,16 +151,16 @@ def _run_ruff(temp_dir: Path, timeout: int) -> Tuple[List[Dict[str, Any]], Dict[
             "version": ver_out.strip(),
             "finding_count": len(signals),
         }
-    except Exception as exc:
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError, ValueError) as exc:
         return [], {"available": True, "error": type(exc).__name__, "finding_count": 0}
 
 
-def _run_bandit(temp_dir: Path, timeout: int) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+def _run_bandit(temp_dir: Path, timeout: int) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     bandit_bin = _find_cli("bandit")
     if not bandit_bin:
         return [], {"available": False, "reason": "Bandit binary not installed"}
 
-    signals: List[Dict[str, Any]] = []
+    signals: list[dict[str, Any]] = []
     try:
         ver_out = _cached_tool_version(bandit_bin)
         _rc, stdout, _stderr = _run_subprocess(
@@ -203,16 +205,16 @@ def _run_bandit(temp_dir: Path, timeout: int) -> Tuple[List[Dict[str, Any]], Dic
             "version": ver_out.splitlines()[0].strip() if ver_out else "installed",
             "finding_count": len(signals),
         }
-    except Exception as exc:
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError, ValueError) as exc:
         return [], {"available": True, "error": type(exc).__name__, "finding_count": 0}
 
 
-def _run_detect_secrets(temp_dir: Path, timeout: int) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+def _run_detect_secrets(temp_dir: Path, timeout: int) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     ds_bin = _find_cli("detect-secrets")
     if not ds_bin:
         return [], {"available": False, "reason": "detect-secrets binary not installed"}
 
-    signals: List[Dict[str, Any]] = []
+    signals: list[dict[str, Any]] = []
     try:
         ver_out = _cached_tool_version(ds_bin)
         _rc, stdout, _stderr = _run_subprocess([ds_bin, "scan", "."], temp_dir, timeout)
@@ -249,11 +251,11 @@ def _run_detect_secrets(temp_dir: Path, timeout: int) -> Tuple[List[Dict[str, An
             "version": ver_out.strip() or "installed",
             "finding_count": len(signals),
         }
-    except Exception as exc:
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError, ValueError) as exc:
         return [], {"available": True, "error": type(exc).__name__, "finding_count": 0}
 
 
-def _run_semgrep(temp_dir: Path, timeout: int) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+def _run_semgrep(temp_dir: Path, timeout: int) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     semgrep_bin = _find_cli("semgrep")
     if not semgrep_bin:
         return [], {
@@ -262,7 +264,7 @@ def _run_semgrep(temp_dir: Path, timeout: int) -> Tuple[List[Dict[str, Any]], Di
             "finding_count": 0,
         }
 
-    signals: List[Dict[str, Any]] = []
+    signals: list[dict[str, Any]] = []
     try:
         _rc_ver, ver_out, _ = _run_subprocess([semgrep_bin, "--version"], temp_dir, 8)
         _rc, stdout, _stderr = _run_subprocess(
@@ -303,11 +305,11 @@ def _run_semgrep(temp_dir: Path, timeout: int) -> Tuple[List[Dict[str, Any]], Di
             "version": ver_out.strip(),
             "finding_count": len(signals),
         }
-    except Exception as exc:
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError, ValueError) as exc:
         return [], {"available": True, "error": type(exc).__name__, "finding_count": 0}
 
 
-def run_static_scanners_sync(files: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+def run_static_scanners_sync(files: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Run all configured deterministic scanners on an isolated temporary copy of repository files."""
     if not files:
         return [], {"status": "no_files"}
@@ -316,8 +318,8 @@ def run_static_scanners_sync(files: List[Dict[str, Any]]) -> Tuple[List[Dict[str
     timeout = settings.scanner_timeout_seconds
     has_python = any(f.get("language") == "python" for f in files)
 
-    all_signals: List[Dict[str, Any]] = []
-    metadata: Dict[str, Any] = {}
+    all_signals: list[dict[str, Any]] = []
+    metadata: dict[str, Any] = {}
 
     with tempfile.TemporaryDirectory(prefix="reposyn_scan_") as tmp:
         temp_dir = Path(tmp)
@@ -354,6 +356,6 @@ def run_static_scanners_sync(files: List[Dict[str, Any]]) -> Tuple[List[Dict[str
     return all_signals, metadata
 
 
-async def run_static_scanners(files: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+async def run_static_scanners(files: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Async wrapper executing deterministic scanners off the event loop."""
     return await asyncio.to_thread(run_static_scanners_sync, files)

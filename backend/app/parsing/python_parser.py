@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import ast
-from typing import Any, Dict, List
-
+from typing import Any
 
 _BRANCH_NODES = (
     ast.If,
@@ -36,12 +35,12 @@ def _safe_unparse(node: ast.AST | None) -> str | None:
         return None
     try:
         return ast.unparse(node)
-    except Exception:
+    except (ValueError, TypeError, RecursionError):
         return None
 
 
-def _extract_args(args: ast.arguments) -> List[str]:
-    names: List[str] = []
+def _extract_args(args: ast.arguments) -> list[str]:
+    names: list[str] = []
     for a in getattr(args, "posonlyargs", []):
         names.append(a.arg)
     for a in args.args:
@@ -55,7 +54,7 @@ def _extract_args(args: ast.arguments) -> List[str]:
     return names
 
 
-def _extract_function(node: ast.FunctionDef | ast.AsyncFunctionDef) -> Dict[str, Any]:
+def _extract_function(node: ast.FunctionDef | ast.AsyncFunctionDef) -> dict[str, Any]:
     return {
         "name": node.name,
         "args": _extract_args(node.args),
@@ -69,10 +68,10 @@ def _extract_function(node: ast.FunctionDef | ast.AsyncFunctionDef) -> Dict[str,
     }
 
 
-def parse_python_source(source: str, file_path: str = "<unknown>") -> Dict[str, Any]:
+def parse_python_source(source: str, file_path: str = "<unknown>") -> dict[str, Any]:
     """Parse Python source code with stdlib AST and capture structured symbols or syntax errors."""
     lines = source.splitlines()
-    result: Dict[str, Any] = {
+    result: dict[str, Any] = {
         "language": "python",
         "file_path": file_path,
         "line_count": len(lines),

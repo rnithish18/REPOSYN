@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -10,7 +10,7 @@ from pydantic import BaseModel
 class ErrorDetail(BaseModel):
     code: str
     message: str
-    details: Optional[Dict[str, Any]] = None
+    details: dict[str, Any] | None = None
 
 
 class ErrorResponse(BaseModel):
@@ -22,7 +22,7 @@ class HealthResponse(BaseModel):
     project: str
     version: str
     environment: str
-    database: Dict[str, Any]
-    vector_store: Dict[str, Any]
-    inference: Dict[str, Any]
-    scanners: Dict[str, bool]
+    database: dict[str, Any]
+    vector_store: dict[str, Any]
+    inference: dict[str, Any]
+    scanners: dict[str, bool]

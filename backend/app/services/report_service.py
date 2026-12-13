@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,8 +16,8 @@ def build_repository_report(
     repo: Repository,
     db: Session,
     *,
-    job: Optional[AnalysisJob] = None,
-) -> Dict[str, Any]:
+    job: AnalysisJob | None = None,
+) -> dict[str, Any]:
     """Assemble a complete evidence-backed JSON report for a repository and latest job."""
     if job is None:
         job = db.scalar(
@@ -27,9 +27,9 @@ def build_repository_report(
         )
 
     arch = repo.architecture_json or {}
-    findings: List[Finding] = []
-    agent_runs: List[AgentRun] = []
-    tests: List[TestSuggestion] = []
+    findings: list[Finding] = []
+    agent_runs: list[AgentRun] = []
+    tests: list[TestSuggestion] = []
 
     if job is not None:
         findings = list(
@@ -50,11 +50,11 @@ def build_repository_report(
             ).all()
         )
 
-    severity_dist: Dict[str, int] = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
-    category_dist: Dict[str, int] = {}
-    type_dist: Dict[str, int] = {}
+    severity_dist: dict[str, int] = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
+    category_dist: dict[str, int] = {}
+    type_dist: dict[str, int] = {}
 
-    serialized_findings: List[Dict[str, Any]] = []
+    serialized_findings: list[dict[str, Any]] = []
     for f in findings:
         severity_dist[f.severity] = severity_dist.get(f.severity, 0) + 1
         category_dist[f.category] = category_dist.get(f.category, 0) + 1
@@ -82,7 +82,7 @@ def build_repository_report(
         )
 
     return {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "repository": {
             "id": repo.id,
             "owner": repo.owner,
@@ -143,7 +143,7 @@ def build_repository_report(
     }
 
 
-def render_report_markdown(report: Dict[str, Any]) -> str:
+def render_report_markdown(report: dict[str, Any]) -> str:
     """Render a structured Markdown export of the repository analysis report."""
     repo = report["repository"]
     lines = [

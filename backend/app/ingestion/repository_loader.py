@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
@@ -14,13 +14,13 @@ from app.core.logging import get_logger
 from app.core.security import decrypt_secret
 from app.database.base import utc_now
 from app.database.session import get_session_factory
+from app.indexing.chunker import ChunkRecord, chunk_source_file
+from app.indexing.vector_store import upsert_repository_chunks
 from app.ingestion.file_filter import (
     build_gitignore_spec,
     filter_repository_tree,
 )
 from app.ingestion.github import GitHubClient, GitHubIntegrationError
-from app.indexing.chunker import ChunkRecord, chunk_source_file
-from app.indexing.vector_store import upsert_repository_chunks
 from app.models import CodeChunk, DependencyEdge, RepoFile, Repository, User
 from app.parsing.dependency_graph import build_dependency_graph
 from app.parsing.service import parse_source_file, summarize_repository_code
@@ -32,14 +32,14 @@ async def _fetch_blobs_bounded(
     client: GitHubClient,
     owner: str,
     name: str,
-    selected: List[Tuple[str, int, str]],
-    sha_by_path: Dict[str, str],
-) -> List[Tuple[str, str, str]]:
+    selected: list[tuple[str, int, str]],
+    sha_by_path: dict[str, str],
+) -> list[tuple[str, str, str]]:
     """Fetch selected blob contents concurrently with bounded concurrency."""
     semaphore = asyncio.Semaphore(6)
-    results: List[Tuple[str, str, str]] = []
+    results: list[tuple[str, str, str]] = []
 
-    async def _worker(path: str, language: str) -> Optional[Tuple[str, str, str]]:
+    async def _worker(path: str, language: str) -> tuple[str, str, str] | None:
         blob_sha = sha_by_path.get(path)
         if not blob_sha:
             return None
@@ -59,12 +59,12 @@ async def _fetch_blobs_bounded(
 def persist_parsed_files_and_graph(
     db: Session,
     repo: Repository,
-    files_payload: List[Tuple[str, str, str]],
+    files_payload: list[tuple[str, str, str]],
     *,
-    commit_sha: Optional[str] = None,
-    skipped_counts: Optional[Dict[str, int]] = None,
+    commit_sha: str | None = None,
+    skipped_counts: dict[str, int] | None = None,
     tree_truncated: bool = False,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Persist repository files, AST/Tree-sitter symbols, and NetworkX dependency edges."""
     settings = get_settings()
     skipped_map = dict(skipped_counts or {})
@@ -75,9 +75,9 @@ def persist_parsed_files_and_graph(
     db.flush()
 
     total_bytes = 0
-    language_counts: Dict[str, int] = {}
-    parsed_records: List[Tuple[str, str, Optional[Dict[str, Any]]]] = []
-    all_chunks: List[ChunkRecord] = []
+    language_counts: dict[str, int] = {}
+    parsed_records: list[tuple[str, str, dict[str, Any] | None]] = []
+    all_chunks: list[ChunkRecord] = []
     now = utc_now()
 
     for file_path, language, content_text in files_payload:
@@ -160,7 +160,7 @@ def persist_parsed_files_and_graph(
     repo.index_error = None
     repo.last_indexed_at = now
 
-    existing_arch: Dict[str, Any] = dict(repo.architecture_json or {})
+    existing_arch: dict[str, Any] = dict(repo.architecture_json or {})
     existing_arch["ingestion_summary"] = {
         "included_count": repo.file_count,
         "skipped_count": skipped_total,
@@ -181,7 +181,7 @@ def persist_parsed_files_and_graph(
     return existing_arch
 
 
-async def index_repository_async(repo_id: str, encrypted_token: Optional[str] = None) -> None:
+async def index_repository_async(repo_id: str, encrypted_token: str | None = None) -> None:
     """Execute full repository tree fetch, filtering, parsing, and graph persistence."""
     settings = get_settings()
     SessionLocal = get_session_factory()
@@ -202,9 +202,17 @@ async def index_repository_async(repo_id: str, encrypted_token: Optional[str] = 
             repo.owner, repo.name, repo.branch
         )
 
+        archive_files = await client.fetch_archive_files(
+            repo.owner, repo.name, commit_sha or repo.branch
+        )
+
         sha_by_path = {entry.path: entry.sha for entry in entries}
-        gitignore_contents: List[str] = []
-        if ".gitignore" in sha_by_path:
+        gitignore_contents: list[str] = []
+        if archive_files is not None:
+            gi_text = archive_files.get(".gitignore")
+            if gi_text:
+                gitignore_contents.append(gi_text)
+        elif ".gitignore" in sha_by_path:
             gi_text = await client.fetch_blob_text(
                 repo.owner, repo.name, sha_by_path[".gitignore"]
             )
@@ -220,9 +228,16 @@ async def index_repository_async(repo_id: str, encrypted_token: Optional[str] = 
             gitignore_spec=gitignore_spec,
         )
 
-        fetched_files = await _fetch_blobs_bounded(
-            client, repo.owner, repo.name, selected, sha_by_path
-        )
+        if archive_files is not None:
+            fetched_files = [
+                (path, lang, archive_files[path])
+                for path, _size, lang in selected
+                if path in archive_files
+            ]
+        else:
+            fetched_files = await _fetch_blobs_bounded(
+                client, repo.owner, repo.name, selected, sha_by_path
+            )
 
         persist_parsed_files_and_graph(
             db,
@@ -246,7 +261,7 @@ async def index_repository_async(repo_id: str, encrypted_token: Optional[str] = 
             repo.indexing_status = "failed"
             repo.index_error = exc.message
             db.commit()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - persist failed indexing status on unexpected error
         logger.error("Unexpected error indexing repo=%s: %s", repo_id, type(exc).__name__)
         repo = db.get(Repository, repo_id)
         if repo is not None:

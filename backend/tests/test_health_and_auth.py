@@ -5,7 +5,12 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from app.core.redaction import redact_secrets
-from app.core.security import decrypt_secret, encrypt_secret, hash_password, verify_password
+from app.core.security import (
+    decrypt_secret,
+    encrypt_secret,
+    hash_password,
+    verify_password,
+)
 
 
 def test_home_and_health(client: TestClient) -> None:

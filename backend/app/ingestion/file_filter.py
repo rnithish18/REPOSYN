@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
-from typing import Dict, Iterable, List, Optional, Tuple
 
 from pathspec import PathSpec
 
@@ -109,7 +109,7 @@ LOCK_FILENAMES = {
     "uv.lock",
 }
 
-EXTENSION_TO_LANGUAGE: Dict[str, str] = {
+EXTENSION_TO_LANGUAGE: dict[str, str] = {
     ".py": "python",
     ".pyi": "python",
     ".js": "javascript",
@@ -170,9 +170,7 @@ def is_secret_file(file_path: str) -> bool:
     suffix = PurePosixPath(lower).suffix
     if suffix in SECRET_EXTENSIONS:
         return True
-    if "secret" in name and suffix in {".json", ".yaml", ".yml", ".env"}:
-        return True
-    return False
+    return bool("secret" in name and suffix in {".json", ".yaml", ".yml", ".env"})
 
 
 @dataclass
@@ -184,17 +182,17 @@ class FilterDecision:
 
 @dataclass
 class FilterSummary:
-    included_paths: List[str] = field(default_factory=list)
-    skipped_counts: Dict[str, int] = field(default_factory=dict)
+    included_paths: list[str] = field(default_factory=list)
+    skipped_counts: dict[str, int] = field(default_factory=dict)
     total_selected_bytes: int = 0
 
     def record_skip(self, reason: str) -> None:
         self.skipped_counts[reason] = self.skipped_counts.get(reason, 0) + 1
 
 
-def build_gitignore_spec(gitignore_contents: Iterable[str]) -> Optional[PathSpec]:
+def build_gitignore_spec(gitignore_contents: Iterable[str]) -> PathSpec | None:
     """Compile .gitignore rules safely if present."""
-    lines: List[str] = []
+    lines: list[str] = []
     for content in gitignore_contents:
         for line in content.splitlines():
             stripped = line.strip()
@@ -210,7 +208,7 @@ def evaluate_file_inclusion(
     size_bytes: int,
     *,
     max_file_size_bytes: int,
-    gitignore_spec: Optional[PathSpec] = None,
+    gitignore_spec: PathSpec | None = None,
 ) -> FilterDecision:
     """Determine whether a single repository file is safe and supported for ingestion."""
     try:
@@ -244,16 +242,16 @@ def evaluate_file_inclusion(
 
 
 def filter_repository_tree(
-    entries: List[Tuple[str, int]],
+    entries: list[tuple[str, int]],
     *,
     max_files: int,
     max_file_size_bytes: int,
     max_total_bytes: int,
-    gitignore_spec: Optional[PathSpec] = None,
-) -> Tuple[List[Tuple[str, int, str]], FilterSummary]:
+    gitignore_spec: PathSpec | None = None,
+) -> tuple[list[tuple[str, int, str]], FilterSummary]:
     """Filter a repository file list under deterministic safety and size limits."""
     summary = FilterSummary()
-    selected: List[Tuple[str, int, str]] = []
+    selected: list[tuple[str, int, str]] = []
 
     # Prioritize core Python/JS/TS source files equally before docs/configs when hitting file count cap
     core_code_langs = {"python", "javascript", "typescript"}

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import base64
-from typing import Any, Dict
+from typing import Any
 
-from fastapi.testclient import TestClient
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 from app.indexing.chunker import chunk_source_file
 from app.indexing.vector_store import query_repository_chunks, upsert_repository_chunks
@@ -167,7 +167,7 @@ def test_chat_api_citations_insufficient_evidence_and_llm_framing(
     assert "could not find sufficient evidence" in body2["answer"].lower()
 
     # 3) Live LLM framing test
-    captured: Dict[str, str] = {}
+    captured: dict[str, str] = {}
 
     async def fake_llm(self: LLMProvider, **kwargs: Any) -> LLMGenerationResult:
         captured["system"] = kwargs["system_prompt"]

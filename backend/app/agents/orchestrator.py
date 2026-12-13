@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import Any, Callable, Coroutine, Dict
+from collections.abc import Callable, Coroutine
+from typing import Any
 
 from langgraph.graph import END, START, StateGraph
 from sqlalchemy import delete, select
@@ -78,8 +79,8 @@ def _mark_agent_running(job_id: str, agent_name: str, activity: str) -> None:
 
 def _finalize_agent_run(
     job_id: str,
-    summary: Dict[str, Any],
-    result_payload: Dict[str, Any] | None = None,
+    summary: dict[str, Any],
+    result_payload: dict[str, Any] | None = None,
 ) -> None:
     SessionLocal = get_session_factory()
     with SessionLocal() as db:
@@ -107,8 +108,8 @@ async def _run_agent_guarded(
     *,
     agent_name: str,
     activity: str,
-    coro_factory: Callable[[OrchestratorState], Coroutine[Any, Any, Dict[str, Any]]],
-) -> Dict[str, Any]:
+    coro_factory: Callable[[OrchestratorState], Coroutine[Any, Any, dict[str, Any]]],
+) -> dict[str, Any]:
     """Execute one agent under timeout and error isolation so sibling agents survive failures."""
     job_id = state["job_id"]
     if state.get("cancelled"):
@@ -134,7 +135,7 @@ async def _run_agent_guarded(
             result_payload = output.get("architecture_report") or summaries[0].get("metrics")
             _finalize_agent_run(job_id, summaries[0], result_payload=result_payload)
         return output
-    except asyncio.TimeoutError:
+    except TimeoutError:
         duration_ms = int((time.perf_counter() - t0) * 1000)
         msg = f"Agent `{agent_name}` timed out after {settings.agent_timeout_seconds}s."
         logger.warning("%s (job=%s)", msg, job_id)
@@ -147,7 +148,7 @@ async def _run_agent_guarded(
         ).model_dump()
         _finalize_agent_run(job_id, summary)
         return {"agent_summaries": [summary], "warnings": [msg]}
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - isolate individual agent failures so other agents complete
         duration_ms = int((time.perf_counter() - t0) * 1000)
         msg = f"Agent `{agent_name}` failed ({type(exc).__name__}): {redact_secrets(str(exc))[:200]}"
         logger.warning("%s (job=%s)", msg, job_id)
@@ -162,7 +163,7 @@ async def _run_agent_guarded(
         return {"agent_summaries": [summary], "warnings": [msg]}
 
 
-async def _node_load_context(state: OrchestratorState) -> Dict[str, Any]:
+async def _node_load_context(state: OrchestratorState) -> dict[str, Any]:
     job_id = state["job_id"]
     cancelled = _update_job_progress(
         job_id, stage="loading_repository_context", progress=10, status="running"
@@ -228,7 +229,7 @@ async def _node_load_context(state: OrchestratorState) -> Dict[str, Any]:
     }
 
 
-async def _node_static_scans(state: OrchestratorState) -> Dict[str, Any]:
+async def _node_static_scans(state: OrchestratorState) -> dict[str, Any]:
     """Run deterministic static-analysis scanners (expanded in Phase 6)."""
     if state.get("cancelled") or _update_job_progress(
         state["job_id"], stage="running_static_analysis", progress=25
@@ -245,7 +246,7 @@ async def _node_static_scans(state: OrchestratorState) -> Dict[str, Any]:
         return {"static_signals": [], "scanner_metadata": {"status": "not_installed"}}
 
 
-async def _node_repository_agent(state: OrchestratorState) -> Dict[str, Any]:
+async def _node_repository_agent(state: OrchestratorState) -> dict[str, Any]:
     if state.get("cancelled") or _update_job_progress(
         state["job_id"], stage="repository_intelligence", progress=40
     ):
@@ -258,7 +259,7 @@ async def _node_repository_agent(state: OrchestratorState) -> Dict[str, Any]:
     )
 
 
-async def _node_bug_hunter(state: OrchestratorState) -> Dict[str, Any]:
+async def _node_bug_hunter(state: OrchestratorState) -> dict[str, Any]:
     return await _run_agent_guarded(
         state,
         agent_name="bug_hunter",
@@ -267,7 +268,7 @@ async def _node_bug_hunter(state: OrchestratorState) -> Dict[str, Any]:
     )
 
 
-async def _node_security_guardian(state: OrchestratorState) -> Dict[str, Any]:
+async def _node_security_guardian(state: OrchestratorState) -> dict[str, Any]:
     return await _run_agent_guarded(
         state,
         agent_name="security_guardian",
@@ -276,7 +277,7 @@ async def _node_security_guardian(state: OrchestratorState) -> Dict[str, Any]:
     )
 
 
-async def _node_test_architect(state: OrchestratorState) -> Dict[str, Any]:
+async def _node_test_architect(state: OrchestratorState) -> dict[str, Any]:
     return await _run_agent_guarded(
         state,
         agent_name="test_architect",
@@ -285,7 +286,7 @@ async def _node_test_architect(state: OrchestratorState) -> Dict[str, Any]:
     )
 
 
-async def _node_code_review(state: OrchestratorState) -> Dict[str, Any]:
+async def _node_code_review(state: OrchestratorState) -> dict[str, Any]:
     return await _run_agent_guarded(
         state,
         agent_name="code_review",
@@ -294,7 +295,7 @@ async def _node_code_review(state: OrchestratorState) -> Dict[str, Any]:
     )
 
 
-async def _node_validate_and_persist(state: OrchestratorState) -> Dict[str, Any]:
+async def _node_validate_and_persist(state: OrchestratorState) -> dict[str, Any]:
     job_id = state["job_id"]
     _update_job_progress(job_id, stage="validating_and_persisting_results", progress=90)
 
@@ -322,8 +323,8 @@ async def _node_validate_and_persist(state: OrchestratorState) -> Dict[str, Any]
         db.execute(delete(TestSuggestion).where(TestSuggestion.job_id == job_id))
         db.flush()
 
-        severity_counts: Dict[str, int] = {}
-        type_counts: Dict[str, int] = {}
+        severity_counts: dict[str, int] = {}
+        type_counts: dict[str, int] = {}
 
         for item in deduped_findings:
             sev = item["severity"]
@@ -452,7 +453,7 @@ def build_analysis_graph():
 _compiled_graph = build_analysis_graph()
 
 
-async def execute_analysis_job_async(job_id: str, repo_id: str, user_id: str, options: Dict[str, bool]) -> None:
+async def execute_analysis_job_async(job_id: str, repo_id: str, user_id: str, options: dict[str, bool]) -> None:
     """Invoke compiled LangGraph orchestrator with overall timeout protection."""
     settings = get_settings()
     SessionLocal = get_session_factory()
@@ -479,7 +480,7 @@ async def execute_analysis_job_async(job_id: str, repo_id: str, user_id: str, op
             _compiled_graph.ainvoke(initial_state),
             timeout=float(settings.analysis_timeout_seconds),
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - persist failed job state on unexpected orchestrator error
         logger.error("Analysis job=%s failed unexpectedly: %s", job_id, type(exc).__name__)
         with SessionLocal() as db:
             job = db.get(AnalysisJob, job_id)
@@ -491,6 +492,6 @@ async def execute_analysis_job_async(job_id: str, repo_id: str, user_id: str, op
                 db.commit()
 
 
-def run_analysis_job_sync(job_id: str, repo_id: str, user_id: str, options: Dict[str, bool]) -> None:
+def run_analysis_job_sync(job_id: str, repo_id: str, user_id: str, options: dict[str, bool]) -> None:
     """Synchronous runner entrypoint for FastAPI BackgroundTasks."""
     asyncio.run(execute_analysis_job_async(job_id, repo_id, user_id, options))

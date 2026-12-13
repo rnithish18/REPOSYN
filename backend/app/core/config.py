@@ -2,7 +2,6 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import List
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -64,7 +63,7 @@ class Settings(BaseSettings):
     scanner_timeout_seconds: int = 90
 
     @property
-    def cors_origins(self) -> List[str]:
+    def cors_origins(self) -> list[str]:
         origins = {
             "http://localhost:5173",
             "http://127.0.0.1:5173",

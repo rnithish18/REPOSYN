@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any
 
 import chromadb
 
@@ -16,7 +17,7 @@ from app.indexing.embeddings import embed_texts, tokenize_code_terms
 logger = get_logger("vector_store")
 
 COLLECTION_NAME = "reposyn_code_chunks"
-_clients: Dict[str, Any] = {}
+_clients: dict[str, Any] = {}
 
 
 def _get_collection():
@@ -38,7 +39,7 @@ def delete_repository_vectors(repo_id: str) -> None:
     try:
         collection = _get_collection()
         collection.delete(where={"repo_id": repo_id})
-    except Exception as exc:
+    except (OSError, RuntimeError, ValueError) as exc:
         logger.warning("Failed deleting vectors for repo=%s: %s", repo_id, type(exc).__name__)
 
 
@@ -99,11 +100,11 @@ def query_repository_chunks(
     query: str,
     *,
     top_k: int = 6,
-    language: Optional[str] = None,
-) -> List[RetrievedChunk]:
+    language: str | None = None,
+) -> list[RetrievedChunk]:
     """Retrieve and hybrid-rerank relevant chunks for a natural-language repository query."""
     collection = _get_collection()
-    where_filter: Dict[str, Any] = {"repo_id": repo_id}
+    where_filter: dict[str, Any] = {"repo_id": repo_id}
     if language:
         where_filter = {"$and": [{"repo_id": repo_id}, {"language": language}]}
 
@@ -111,7 +112,7 @@ def query_repository_chunks(
     try:
         existing = collection.get(where=where_filter, include=[])
         available = len(existing.get("ids") or [])
-    except Exception:
+    except (OSError, RuntimeError, ValueError):
         available = 0
 
     if available == 0:
@@ -131,7 +132,7 @@ def query_repository_chunks(
     dists = (raw.get("distances") or [[]])[0]
 
     query_terms = set(tokenize_code_terms(query))
-    candidates: List[RetrievedChunk] = []
+    candidates: list[RetrievedChunk] = []
 
     for doc, meta, dist in zip(docs, metas, dists):
         if not meta:

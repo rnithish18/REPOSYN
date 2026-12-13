@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import ast
-from typing import Tuple
 
 from app.parsing.javascript_parser import parse_javascript_source
 
 
 def validate_generated_test_syntax(
     test_code: str, language: str = "python"
-) -> Tuple[str, str | None]:
+) -> tuple[str, str | None]:
     """Validate generated test syntax using Python AST or Tree-sitter without code execution."""
     if not test_code or not test_code.strip():
         return "syntax_invalid", "Generated test code is empty."

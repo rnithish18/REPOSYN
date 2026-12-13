@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -16,7 +16,7 @@ class AnalysisOptions(BaseModel):
 
 
 class StartAnalysisRequest(BaseModel):
-    branch: Optional[str] = Field(default=None, max_length=150)
+    branch: str | None = Field(default=None, max_length=150)
     options: AnalysisOptions = Field(default_factory=AnalysisOptions)
 
 
@@ -34,36 +34,36 @@ class AgentRunOut(BaseModel):
     current_activity: str
     progress_pct: int
     provider_mode: str
-    model_used: Optional[str] = None
-    result_json: Optional[Dict[str, Any]] = None
-    error_message: Optional[str] = None
-    duration_ms: Optional[int] = None
-    started_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
+    model_used: str | None = None
+    result_json: dict[str, Any] | None = None
+    error_message: str | None = None
+    duration_ms: int | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
 
 
 class AnalysisJobResponse(BaseModel):
     id: str
     repo_id: str
     status: str
-    options: Dict[str, Any]
+    options: dict[str, Any]
     provider_used: str
-    model_used: Optional[str] = None
+    model_used: str | None = None
     progress_pct: int
     current_stage: str
-    summary: Optional[Dict[str, Any]] = None
-    error_message: Optional[str] = None
+    summary: dict[str, Any] | None = None
+    error_message: str | None = None
     cancel_requested: bool
-    agent_runs: List[AgentRunOut] = Field(default_factory=list)
-    started_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
+    agent_runs: list[AgentRunOut] = Field(default_factory=list)
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
     created_at: datetime
 
 
 class AnalysisJobListResponse(BaseModel):
     repository_id: str
     total: int
-    items: List[AnalysisJobResponse]
+    items: list[AnalysisJobResponse]
 
 
 class FindingOut(BaseModel):
@@ -77,13 +77,13 @@ class FindingOut(BaseModel):
     title: str
     description: str
     file_path: str
-    line_start: Optional[int] = None
-    line_end: Optional[int] = None
+    line_start: int | None = None
+    line_end: int | None = None
     evidence: str
-    reproduction_scenario: Optional[str] = None
+    reproduction_scenario: str | None = None
     recommendation: str
     scanner_source: str
-    rule_id: Optional[str] = None
+    rule_id: str | None = None
     confidence: float
     status: str
     created_at: datetime
@@ -94,7 +94,7 @@ class FindingListResponse(BaseModel):
     total: int
     skip: int
     limit: int
-    items: List[FindingOut]
+    items: list[FindingOut]
 
 
 class UpdateFindingStatusRequest(BaseModel):
@@ -111,36 +111,36 @@ class UpdateFindingStatusRequest(BaseModel):
 class TestSuggestionOut(BaseModel):
     id: str
     repo_id: str
-    job_id: Optional[str] = None
-    finding_id: Optional[str] = None
+    job_id: str | None = None
+    finding_id: str | None = None
     file_path: str
     function_name: str
     framework: str
     language: str
     test_code: str
-    test_plan: Dict[str, Any]
-    edge_cases: List[str]
+    test_plan: dict[str, Any]
+    edge_cases: list[str]
     validation_status: str
-    validation_error: Optional[str] = None
+    validation_error: str | None = None
     created_at: datetime
 
 
 class TestSuggestionListResponse(BaseModel):
     job_id: str
     total: int
-    items: List[TestSuggestionOut]
+    items: list[TestSuggestionOut]
 
 
 class GenerateTestsRequest(BaseModel):
-    file_path: Optional[str] = Field(default=None, max_length=1000)
-    function_name: Optional[str] = Field(default=None, max_length=255)
+    file_path: str | None = Field(default=None, max_length=1000)
+    function_name: str | None = Field(default=None, max_length=255)
 
 
 class CodeReviewResponse(BaseModel):
     job_id: str
     summary: str
     total_recommendations: int
-    recommendations: List[FindingOut]
+    recommendations: list[FindingOut]
 
 
 class ArchitectureResponse(BaseModel):
@@ -148,9 +148,9 @@ class ArchitectureResponse(BaseModel):
     owner: str
     name: str
     branch: str
-    architecture: Dict[str, Any]
-    code_summary: Dict[str, Any]
-    dependency_summary: Dict[str, Any]
+    architecture: dict[str, Any]
+    code_summary: dict[str, Any]
+    dependency_summary: dict[str, Any]
 
 
 class AnalyticsSummaryResponse(BaseModel):
@@ -164,7 +164,7 @@ class AnalyticsSummaryResponse(BaseModel):
     security_findings: int
     code_review_findings: int
     test_suggestions_count: int
-    severity_breakdown: Dict[str, int]
-    category_breakdown: Dict[str, int]
-    recent_jobs: List[Dict[str, Any]]
+    severity_breakdown: dict[str, int]
+    category_breakdown: dict[str, int]
+    recent_jobs: list[dict[str, Any]]
 

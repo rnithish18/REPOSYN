@@ -3,18 +3,27 @@
 from __future__ import annotations
 
 import ast
+import logging
 import time
-from typing import Any, Dict, List
+from typing import Any
 
-from app.agents.prompts import BUG_HUNTER_SYSTEM, extract_json_object, wrap_untrusted_files
+from pydantic import ValidationError
+
+from app.agents.prompts import (
+    BUG_HUNTER_SYSTEM,
+    extract_json_object,
+    wrap_untrusted_files,
+)
 from app.agents.state import AgentExecutionSummary, AgentFindingItem, OrchestratorState
 from app.core.redaction import redact_secrets
 from app.services.llm_provider import LLMProvider
 
+logger = logging.getLogger(__name__)
 
-def _detect_deterministic_python_bugs(file_path: str, source: str) -> List[AgentFindingItem]:
+
+def _detect_deterministic_python_bugs(file_path: str, source: str) -> list[AgentFindingItem]:
     """Detect high-signal deterministic Python bug patterns via AST without false claims."""
-    items: List[AgentFindingItem] = []
+    items: list[AgentFindingItem] = []
     try:
         tree = ast.parse(source, filename=file_path)
     except SyntaxError as exc:
@@ -127,7 +136,7 @@ def _detect_deterministic_python_bugs(file_path: str, source: str) -> List[Agent
     return items
 
 
-async def run_bug_hunter_agent(state: OrchestratorState) -> Dict[str, Any]:
+async def run_bug_hunter_agent(state: OrchestratorState) -> dict[str, Any]:
     """Investigate potential bugs from AST patterns, static signals, and optional LLM review."""
     t0 = time.perf_counter()
     options = state.get("options") or {}
@@ -141,14 +150,15 @@ async def run_bug_hunter_agent(state: OrchestratorState) -> Dict[str, Any]:
 
     files = state.get("files", [])
     known_paths = {f["file_path"] for f in files}
-    findings: List[AgentFindingItem] = []
+    findings: list[AgentFindingItem] = []
 
     # 1. Consume deterministic bug-category signals from static scans
     for sig in state.get("static_signals", []):
         if sig.get("type") == "bug":
             try:
                 findings.append(AgentFindingItem(**{**sig, "agent": "bug_hunter"}))
-            except Exception:
+            except (ValidationError, TypeError, ValueError) as exc:
+                logger.debug("Skipping invalid bug signal: %s", exc)
                 continue
 
     # 2. Run AST deterministic defect checks & JS syntax warning checks
@@ -180,7 +190,7 @@ async def run_bug_hunter_agent(state: OrchestratorState) -> Dict[str, Any]:
 
     provider_mode = "deterministic_only"
     model_used = None
-    warnings: List[str] = []
+    warnings: list[str] = []
 
     code_files = [f for f in files if f.get("language") in ("python", "javascript", "typescript")]
     if code_files:
@@ -237,7 +247,8 @@ async def run_bug_hunter_agent(state: OrchestratorState) -> Dict[str, Any]:
                                 verification_status="needs_review",
                             )
                         )
-                    except Exception:
+                    except (ValidationError, TypeError, ValueError) as exc:
+                        logger.debug("Skipping invalid LLM bug finding: %s", exc)
                         continue
             else:
                 warnings.append("Bug Hunter LLM response could not be parsed cleanly; deterministic findings retained.")

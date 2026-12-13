@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from app.core.redaction import redact_secrets
 
@@ -23,7 +23,7 @@ class ChunkRecord:
     embedding_id: str
 
 
-def _slice_lines(lines: List[str], start_1based: int, end_1based: int) -> str:
+def _slice_lines(lines: list[str], start_1based: int, end_1based: int) -> str:
     start_idx = max(0, start_1based - 1)
     end_idx = min(len(lines), end_1based)
     return "\n".join(lines[start_idx:end_idx])
@@ -41,7 +41,7 @@ def _make_chunk(
     line_end: int,
     raw_text: str,
     seq_index: int,
-) -> Optional[ChunkRecord]:
+) -> ChunkRecord | None:
     sanitized = redact_secrets(raw_text).strip()
     if not sanitized:
         return None
@@ -68,20 +68,20 @@ def chunk_source_file(
     file_path: str,
     language: str,
     content: str,
-    symbols: Optional[Dict[str, Any]] = None,
+    symbols: dict[str, Any] | None = None,
     window_lines: int = 60,
     overlap_lines: int = 10,
-) -> List[ChunkRecord]:
+) -> list[ChunkRecord]:
     """Split a source file into semantic chunks using AST/Tree-sitter spans with line fallback."""
     lines = content.splitlines()
     if not lines:
         return []
 
-    chunks: List[ChunkRecord] = []
+    chunks: list[ChunkRecord] = []
     seq = 0
 
     if symbols and not symbols.get("warnings"):
-        semantic_spans: List[tuple[str, str, int, int]] = []
+        semantic_spans: list[tuple[str, str, int, int]] = []
 
         for cls in symbols.get("classes", []):
             c_start = int(cls.get("line_start", 1))

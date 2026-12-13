@@ -2,22 +2,35 @@
 
 from __future__ import annotations
 
-from pathlib import PurePosixPath
+import logging
 import time
-from typing import Any, Dict, List
+from pathlib import PurePosixPath
+from typing import Any
 
-from app.agents.prompts import TEST_ARCHITECT_SYSTEM, extract_json_object, wrap_untrusted_files
-from app.agents.state import AgentExecutionSummary, AgentGeneratedTestItem, OrchestratorState
+from pydantic import ValidationError
+
+from app.agents.prompts import (
+    TEST_ARCHITECT_SYSTEM,
+    extract_json_object,
+    wrap_untrusted_files,
+)
+from app.agents.state import (
+    AgentExecutionSummary,
+    AgentGeneratedTestItem,
+    OrchestratorState,
+)
 from app.services.llm_provider import LLMProvider
 from app.services.test_validation import validate_generated_test_syntax
 
+logger = logging.getLogger(__name__)
+
 
 def _module_import_path(file_path: str) -> str:
-    clean = file_path[:-3] if file_path.endswith(".py") else file_path
+    clean = file_path.removesuffix(".py")
     return clean.replace("/", ".").strip(".")
 
 
-def _build_deterministic_python_test(file_path: str, fn: Dict[str, Any]) -> AgentGeneratedTestItem:
+def _build_deterministic_python_test(file_path: str, fn: dict[str, Any]) -> AgentGeneratedTestItem:
     fn_name = str(fn.get("name") or "target_fn")
     args = [a for a in (fn.get("args") or []) if a not in ("self", "cls")]
     mod_path = _module_import_path(file_path)
@@ -77,7 +90,7 @@ def _build_deterministic_python_test(file_path: str, fn: Dict[str, Any]) -> Agen
     )
 
 
-def _build_deterministic_js_test(file_path: str, fn: Dict[str, Any]) -> AgentGeneratedTestItem:
+def _build_deterministic_js_test(file_path: str, fn: dict[str, Any]) -> AgentGeneratedTestItem:
     fn_name = str(fn.get("name") or "targetFn")
     args = [a for a in (fn.get("args") or [])]
     stem = "./" + PurePosixPath(file_path).stem
@@ -120,9 +133,9 @@ def _build_deterministic_js_test(file_path: str, fn: Dict[str, Any]) -> AgentGen
     )
 
 
-def select_testable_targets(files: List[Dict[str, Any]], max_targets: int = 6) -> List[tuple[str, str, Dict[str, Any]]]:
+def select_testable_targets(files: list[dict[str, Any]], max_targets: int = 6) -> list[tuple[str, str, dict[str, Any]]]:
     """Identify public non-test functions across indexed Python and JS/TS files."""
-    targets: List[tuple[str, str, Dict[str, Any]]] = []
+    targets: list[tuple[str, str, dict[str, Any]]] = []
     for f in files:
         fp = f["file_path"]
         lang = f.get("language", "")
@@ -145,7 +158,7 @@ def select_testable_targets(files: List[Dict[str, Any]], max_targets: int = 6) -
     return targets[:max_targets]
 
 
-async def run_test_architect_agent(state: OrchestratorState) -> Dict[str, Any]:
+async def run_test_architect_agent(state: OrchestratorState) -> dict[str, Any]:
     """Generate syntax-validated unit test suggestions without running untrusted repo code."""
     t0 = time.perf_counter()
     options = state.get("options") or {}
@@ -159,11 +172,11 @@ async def run_test_architect_agent(state: OrchestratorState) -> Dict[str, Any]:
 
     files = state.get("files", [])
     targets = select_testable_targets(files, max_targets=6)
-    suggestions: List[AgentGeneratedTestItem] = []
+    suggestions: list[AgentGeneratedTestItem] = []
 
     provider_mode = "deterministic_only"
     model_used = None
-    warnings: List[str] = []
+    warnings: list[str] = []
 
     if targets:
         llm = LLMProvider()
@@ -208,7 +221,8 @@ async def run_test_architect_agent(state: OrchestratorState) -> Dict[str, Any]:
                                 validation_error=v_err,
                             )
                         )
-                    except Exception:
+                    except (ValidationError, TypeError, ValueError) as exc:
+                        logger.debug("Skipping invalid LLM test suggestion: %s", exc)
                         continue
             else:
                 warnings.append("Test Architect LLM output was not valid JSON; using deterministic scaffolds.")

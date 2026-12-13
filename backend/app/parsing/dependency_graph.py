@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import PurePosixPath
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any
 
 import networkx as nx
-
 
 _JS_EXTENSIONS = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx")
 
@@ -15,8 +15,8 @@ def _resolve_python_import(
     source_file: str,
     module: str,
     level: int,
-    file_set: Set[str],
-) -> Tuple[Optional[str], str]:
+    file_set: set[str],
+) -> tuple[str | None, str]:
     """Resolve a Python import statement to an internal repository file if present."""
     src_dir = PurePosixPath(source_file).parent
 
@@ -37,7 +37,7 @@ def _resolve_python_import(
 
     mod_path = module.replace(".", "/")
     # Check direct module path as well as nested package prefixes (e.g. backend/app/...)
-    prefixes: List[str] = [""]
+    prefixes: list[str] = [""]
     src_parts = PurePosixPath(source_file).parts
     for i in range(1, len(src_parts)):
         prefixes.append("/".join(src_parts[:i]) + "/")
@@ -50,7 +50,7 @@ def _resolve_python_import(
 
     # Also match common top-level roots if any file ends with that module path
     for known in sorted(file_set):
-        if known.endswith(f"/{mod_path}.py") or known.endswith(f"/{mod_path}/__init__.py"):
+        if known.endswith((f"/{mod_path}.py", f"/{mod_path}/__init__.py")):
             return known, "internal_import"
 
     return None, "external_package"
@@ -59,8 +59,8 @@ def _resolve_python_import(
 def _resolve_js_import(
     source_file: str,
     module: str,
-    file_set: Set[str],
-) -> Tuple[Optional[str], str]:
+    file_set: set[str],
+) -> tuple[str | None, str]:
     """Resolve an ES/CommonJS relative import to an internal repository file if present."""
     if not module.startswith("."):
         return None, "external_package"
@@ -68,7 +68,7 @@ def _resolve_js_import(
     src_dir = PurePosixPath(source_file).parent
     raw_target = src_dir.joinpath(module)
     # Normalize '..' segments manually in POSIX path space
-    norm_parts: List[str] = []
+    norm_parts: list[str] = []
     for part in raw_target.parts:
         if part in ("", "."):
             continue
@@ -92,19 +92,19 @@ def _resolve_js_import(
 
 
 def build_dependency_graph(
-    files_with_symbols: Sequence[Tuple[str, str, Optional[Dict[str, Any]]]]
-) -> Dict[str, Any]:
+    files_with_symbols: Sequence[tuple[str, str, dict[str, Any] | None]]
+) -> dict[str, Any]:
     """Construct a NetworkX directed graph, detect cycles, and return edges & graph metrics."""
-    file_set: Set[str] = {fp for fp, _lang, _sym in files_with_symbols}
-    lang_by_file: Dict[str, str] = {fp: lang for fp, lang, _sym in files_with_symbols}
+    file_set: set[str] = {fp for fp, _lang, _sym in files_with_symbols}
+    lang_by_file: dict[str, str] = {fp: lang for fp, lang, _sym in files_with_symbols}
 
     graph = nx.DiGraph()
     for fp in sorted(file_set):
         graph.add_node(fp, language=lang_by_file[fp])
 
-    raw_edges: List[Dict[str, Any]] = []
-    seen_edges: Set[Tuple[str, str, str]] = set()
-    external_packages: Dict[str, int] = {}
+    raw_edges: list[dict[str, Any]] = []
+    seen_edges: set[tuple[str, str, str]] = set()
+    external_packages: dict[str, int] = {}
 
     for source_file, lang, symbols in files_with_symbols:
         if not symbols:
@@ -157,8 +157,8 @@ def build_dependency_graph(
                     )
 
     # Detect cycles across internal module edges (bounded to avoid combinatorial blowup)
-    cycles: List[List[str]] = []
-    cycle_edges: Set[Tuple[str, str]] = set()
+    cycles: list[list[str]] = []
+    cycle_edges: set[tuple[str, str]] = set()
     try:
         for idx, cycle in enumerate(nx.simple_cycles(graph)):
             if idx >= 50:
@@ -168,13 +168,13 @@ def build_dependency_graph(
                 u = cycle[i]
                 v = cycle[(i + 1) % len(cycle)]
                 cycle_edges.add((u, v))
-    except Exception:
-        pass
+    except nx.NetworkXError as exc:
+        cycle_edges.clear()
+        _ = exc
 
     for edge in raw_edges:
-        if edge["relation"] != "external_package":
-            if (edge["source_file"], edge["target_file"]) in cycle_edges:
-                edge["is_cycle"] = True
+        if edge["relation"] != "external_package" and (edge["source_file"], edge["target_file"]) in cycle_edges:
+            edge["is_cycle"] = True
 
     nodes = []
     for node_id in sorted(graph.nodes):

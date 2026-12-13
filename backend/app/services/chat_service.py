@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -29,7 +29,7 @@ def _is_structural_query(question: str) -> bool:
     return any(k in q for k in keywords)
 
 
-def _has_meaningful_evidence(question: str, chunks: List[RetrievedChunk]) -> bool:
+def _has_meaningful_evidence(question: str, chunks: list[RetrievedChunk]) -> bool:
     if not chunks:
         return False
     q_terms = set(tokenize_code_terms(question))
@@ -86,7 +86,7 @@ def _build_structural_summary_text(
 def _format_deterministic_answer(
     question: str,
     repo: Repository,
-    chunks: List[RetrievedChunk],
+    chunks: list[RetrievedChunk],
     structural_context: str,
 ) -> str:
     lines = [
@@ -121,7 +121,7 @@ async def answer_repository_question(
     top_k: int,
     language: str | None,
     db: Session,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Retrieve grounded code chunks, enforce untrusted-data framing, answer, and persist history."""
     clean_question = question.strip()
 
@@ -146,7 +146,7 @@ async def answer_repository_question(
             "This repository has no indexed files yet. Index the repository first so REPOSYN "
             "can retrieve source evidence."
         )
-        citations_dicts: List[Dict[str, Any]] = []
+        citations_dicts: list[dict[str, Any]] = []
         sufficient = False
         provider_used = "retrieval_check"
         model_used = None

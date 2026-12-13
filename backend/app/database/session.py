@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Generator
-from typing import Any, Dict
+from typing import Any
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
@@ -18,7 +19,7 @@ _session_factory: sessionmaker[Session] | None = None
 def build_engine(database_url: str | None = None) -> Engine:
     settings = get_settings()
     url = database_url or settings.database_url
-    connect_args: Dict[str, Any] = {}
+    connect_args: dict[str, Any] = {}
     if url.startswith("sqlite"):
         connect_args["check_same_thread"] = False
     return create_engine(
@@ -78,5 +79,5 @@ def check_database_connection() -> tuple[bool, str]:
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
         return True, engine.dialect.name
-    except Exception as exc:
+    except (SQLAlchemyError, OSError) as exc:
         return False, type(exc).__name__

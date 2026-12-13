@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Tuple
+import logging
+from typing import Any
+
+from pydantic import ValidationError
 
 from app.agents.state import AgentFindingItem
 from app.core.redaction import redact_secrets
+
+logger = logging.getLogger(__name__)
 
 SEVERITY_RANK = {
     "critical": 0,
@@ -17,12 +22,12 @@ SEVERITY_RANK = {
 
 
 def validate_and_deduplicate_findings(
-    raw_findings: List[Dict[str, Any]],
+    raw_findings: list[dict[str, Any]],
     *,
     known_paths: set[str] | None = None,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Validate candidate findings with Pydantic, redact secrets, and deduplicate overlapping alerts."""
-    deduped: Dict[Tuple[str, str, int | None, str], Dict[str, Any]] = {}
+    deduped: dict[tuple[str, str, int | None, str], dict[str, Any]] = {}
 
     for raw in raw_findings:
         if not isinstance(raw, dict):
@@ -40,7 +45,8 @@ def validate_and_deduplicate_findings(
         }
         try:
             validated = AgentFindingItem(**sanitized)
-        except Exception:
+        except (ValidationError, TypeError, ValueError) as exc:
+            logger.debug("Skipping invalid finding item: %s", exc)
             continue
 
         item_dict = validated.model_dump()
@@ -56,9 +62,7 @@ def validate_and_deduplicate_findings(
             deduped[key] = item_dict
         else:
             # Keep higher severity or higher confidence finding when scanners and LLM overlap
-            if SEVERITY_RANK.get(item_dict["severity"], 9) < SEVERITY_RANK.get(existing["severity"], 9):
-                deduped[key] = item_dict
-            elif item_dict["confidence"] > existing["confidence"]:
+            if SEVERITY_RANK.get(item_dict["severity"], 9) < SEVERITY_RANK.get(existing["severity"], 9) or item_dict["confidence"] > existing["confidence"]:
                 deduped[key] = item_dict
 
     ordered = sorted(

@@ -3,14 +3,24 @@
 from __future__ import annotations
 
 import time
-from typing import Any, Dict, List
+from typing import Any
 
-from app.agents.prompts import REPO_INTEL_SYSTEM, extract_json_object, wrap_untrusted_files
-from app.agents.state import AgentExecutionSummary, OrchestratorState, RepositoryIntelligenceResult
+from pydantic import ValidationError
+
+from app.agents.prompts import (
+    REPO_INTEL_SYSTEM,
+    extract_json_object,
+    wrap_untrusted_files,
+)
+from app.agents.state import (
+    AgentExecutionSummary,
+    OrchestratorState,
+    RepositoryIntelligenceResult,
+)
 from app.services.llm_provider import LLMProvider
 
 
-async def run_repository_intelligence_agent(state: OrchestratorState) -> Dict[str, Any]:
+async def run_repository_intelligence_agent(state: OrchestratorState) -> dict[str, Any]:
     """Build architecture overview, module descriptions, entry points, and dependency map."""
     t0 = time.perf_counter()
     files = state.get("files", [])
@@ -19,8 +29,8 @@ async def run_repository_intelligence_agent(state: OrchestratorState) -> Dict[st
     code_summary = repo_meta.get("code_summary") or {}
     dep_summary = repo_meta.get("dependency_summary") or {}
 
-    module_descriptions: List[Dict[str, str]] = []
-    evidence_refs: List[str] = []
+    module_descriptions: list[dict[str, str]] = []
+    evidence_refs: list[str] = []
     for f in files[:25]:
         sym = f.get("symbols_json") or {}
         classes = [c.get("name", "") for c in sym.get("classes", [])]
@@ -64,7 +74,7 @@ async def run_repository_intelligence_agent(state: OrchestratorState) -> Dict[st
 
     provider_mode = "deterministic_only"
     model_used = None
-    warnings: List[str] = []
+    warnings: list[str] = []
 
     if files:
         llm = LLMProvider()
@@ -90,7 +100,7 @@ async def run_repository_intelligence_agent(state: OrchestratorState) -> Dict[st
                 try:
                     valid = RepositoryIntelligenceResult(**parsed)
                     deterministic_result = valid
-                except Exception:
+                except (ValidationError, TypeError, ValueError):
                     warnings.append("Repository Intelligence LLM JSON fell back to deterministic AST summary.")
             else:
                 warnings.append("Repository Intelligence LLM output was not valid JSON; using deterministic summary.")

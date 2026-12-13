@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
 
 
 class ConnectRepositoryRequest(BaseModel):
     repository_url: str = Field(min_length=10, max_length=500)
-    branch: Optional[str] = Field(default=None, max_length=150)
+    branch: str | None = Field(default=None, max_length=150)
 
 
 class SwitchBranchRequest(BaseModel):
@@ -24,18 +24,18 @@ class RepositoryResponse(BaseModel):
     owner: str
     branch: str
     default_branch: str
-    available_branches: List[str]
-    commit_sha: Optional[str] = None
-    description: Optional[str] = None
+    available_branches: list[str]
+    commit_sha: str | None = None
+    description: str | None = None
     source_type: str
     indexing_status: str
-    index_error: Optional[str] = None
+    index_error: str | None = None
     file_count: int
     skipped_file_count: int
     total_bytes: int
-    ingestion_summary: Optional[Dict[str, Any]] = None
-    code_summary: Optional[Dict[str, Any]] = None
-    last_indexed_at: Optional[datetime] = None
+    ingestion_summary: dict[str, Any] | None = None
+    code_summary: dict[str, Any] | None = None
+    last_indexed_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -44,7 +44,7 @@ class RepositoryListResponse(BaseModel):
     total: int
     skip: int
     limit: int
-    items: List[RepositoryResponse]
+    items: list[RepositoryResponse]
 
 
 class IndexJobAcceptedResponse(BaseModel):
@@ -60,14 +60,14 @@ class RepoFileSummary(BaseModel):
     size_bytes: int
     line_count: int
     content_hash: str
-    symbols_summary: Optional[Dict[str, Any]] = None
+    symbols_summary: dict[str, Any] | None = None
     indexed_at: datetime
 
 
 class RepoFileListResponse(BaseModel):
     repository_id: str
     total: int
-    items: List[RepoFileSummary]
+    items: list[RepoFileSummary]
 
 
 class RepoFileContentResponse(BaseModel):
@@ -79,7 +79,7 @@ class RepoFileContentResponse(BaseModel):
     line_count: int
     content_hash: str
     content: str
-    symbols: Optional[Dict[str, Any]] = None
+    symbols: dict[str, Any] | None = None
 
 
 class DependencyNodeOut(BaseModel):
@@ -94,17 +94,17 @@ class DependencyEdgeOut(BaseModel):
     source_file: str
     target_file: str
     relation: str
-    symbol_imported: Optional[str] = None
+    symbol_imported: str | None = None
     is_cycle: bool
 
 
 class DependencyGraphResponse(BaseModel):
     repository_id: str
-    nodes: List[DependencyNodeOut]
-    edges: List[DependencyEdgeOut]
-    cycles: List[List[str]]
-    external_packages: List[Dict[str, Any]]
-    metrics: Dict[str, Any]
+    nodes: list[DependencyNodeOut]
+    edges: list[DependencyEdgeOut]
+    cycles: list[list[str]]
+    external_packages: list[dict[str, Any]]
+    metrics: dict[str, Any]
 
 
 class SymbolSearchEntry(BaseModel):
@@ -114,11 +114,11 @@ class SymbolSearchEntry(BaseModel):
     name: str
     line_start: int
     line_end: int
-    complexity: Optional[int] = None
-    args: List[str] = Field(default_factory=list)
+    complexity: int | None = None
+    args: list[str] = Field(default_factory=list)
 
 
 class SymbolSearchResponse(BaseModel):
     repository_id: str
     total: int
-    items: List[SymbolSearchEntry]
+    items: list[SymbolSearchEntry]

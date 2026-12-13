@@ -3,19 +3,28 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import time
-from typing import Any, Dict, List
+from typing import Any
 
-from app.agents.prompts import CODE_REVIEW_SYSTEM, extract_json_object, wrap_untrusted_files
+from pydantic import ValidationError
+
+from app.agents.prompts import (
+    CODE_REVIEW_SYSTEM,
+    extract_json_object,
+    wrap_untrusted_files,
+)
 from app.agents.state import AgentExecutionSummary, AgentFindingItem, OrchestratorState
 from app.core.redaction import redact_secrets
 from app.services.llm_provider import LLMProvider
 
+logger = logging.getLogger(__name__)
 
-def _detect_duplication_and_complexity(files: List[Dict[str, Any]]) -> List[AgentFindingItem]:
+
+def _detect_duplication_and_complexity(files: list[dict[str, Any]]) -> list[AgentFindingItem]:
     """Deterministically inspect complexity, missing docstrings, long functions, and duplicate blocks."""
-    findings: List[AgentFindingItem] = []
-    block_occurrences: Dict[str, List[tuple[str, int]]] = {}
+    findings: list[AgentFindingItem] = []
+    block_occurrences: dict[str, list[tuple[str, int]]] = {}
 
     for f in files:
         fp = f["file_path"]
@@ -117,7 +126,7 @@ def _detect_duplication_and_complexity(files: List[Dict[str, Any]]) -> List[Agen
             for idx, line in enumerate(lines)
             if line.strip() and not line.strip().startswith(("#", "//", "import ", "from "))
         ]
-        for i in range(0, max(0, len(non_empty) - 5)):
+        for i in range(max(0, len(non_empty) - 5)):
             window = "\n".join(item[1] for item in non_empty[i : i + 6])
             if len(window) < 90:
                 continue
@@ -125,7 +134,7 @@ def _detect_duplication_and_complexity(files: List[Dict[str, Any]]) -> List[Agen
             block_occurrences.setdefault(digest, []).append((fp, non_empty[i][0]))
 
     seen_dup_pairs: set[tuple[str, str]] = set()
-    for _digest, locs in block_occurrences.items():
+    for locs in block_occurrences.values():
         if len(locs) >= 2:
             distinct_locs = []
             for fp, ln in locs:
@@ -164,7 +173,7 @@ def _detect_duplication_and_complexity(files: List[Dict[str, Any]]) -> List[Agen
     return findings
 
 
-async def run_code_review_agent(state: OrchestratorState) -> Dict[str, Any]:
+async def run_code_review_agent(state: OrchestratorState) -> dict[str, Any]:
     """Analyze readability, duplication, complexity, naming, docs, and performance opportunities."""
     t0 = time.perf_counter()
     options = state.get("options") or {}
@@ -178,21 +187,22 @@ async def run_code_review_agent(state: OrchestratorState) -> Dict[str, Any]:
 
     files = state.get("files", [])
     known_paths = {f["file_path"] for f in files}
-    findings: List[AgentFindingItem] = []
+    findings: list[AgentFindingItem] = []
 
     # 1. Include deterministic lint/style signals (Ruff) + structural AST review
     for sig in state.get("static_signals", []):
         if sig.get("type") == "code_review":
             try:
                 findings.append(AgentFindingItem(**{**sig, "agent": "code_review"}))
-            except Exception:
+            except (ValidationError, TypeError, ValueError) as exc:
+                logger.debug("Skipping invalid code review signal: %s", exc)
                 continue
 
     findings.extend(_detect_duplication_and_complexity(files))
 
     provider_mode = "deterministic_only"
     model_used = None
-    warnings: List[str] = []
+    warnings: list[str] = []
     review_summary_text = f"Generated {len(findings)} maintainability and code quality recommendation(s)."
 
     code_files = [f for f in files if f.get("language") in ("python", "javascript", "typescript")]
@@ -242,7 +252,8 @@ async def run_code_review_agent(state: OrchestratorState) -> Dict[str, Any]:
                                 verification_status="needs_review",
                             )
                         )
-                    except Exception:
+                    except (ValidationError, TypeError, ValueError) as exc:
+                        logger.debug("Skipping invalid LLM review finding: %s", exc)
                         continue
             else:
                 warnings.append("Code Review LLM JSON invalid; retaining deterministic review recommendations.")

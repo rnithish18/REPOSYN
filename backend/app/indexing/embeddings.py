@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import math
-from pathlib import Path
 import re
-from typing import List, Sequence
+from collections.abc import Sequence
+from pathlib import Path
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
@@ -21,9 +21,9 @@ _st_model = None
 _st_attempted = False
 
 
-def tokenize_code_terms(text: str) -> List[str]:
+def tokenize_code_terms(text: str) -> list[str]:
     """Split identifiers (snake_case and camelCase) and paths into normalized search terms."""
-    tokens: List[str] = []
+    tokens: list[str] = []
     for raw in _TOKEN_RE.findall(text):
         lower_full = raw.lower()
         tokens.append(lower_full)
@@ -35,7 +35,7 @@ def tokenize_code_terms(text: str) -> List[str]:
     return tokens
 
 
-def _deterministic_embed_one(text: str, dim: int = EMBEDDING_DIM) -> List[float]:
+def _deterministic_embed_one(text: str, dim: int = EMBEDDING_DIM) -> list[float]:
     vec = [0.0] * dim
     terms = tokenize_code_terms(text)
     if not terms:
@@ -86,7 +86,7 @@ def _get_sentence_transformer():
 
         _st_model = SentenceTransformer(settings.embedding_model, local_files_only=True)
         logger.info("Loaded local SentenceTransformer model=%s", settings.embedding_model)
-    except Exception as exc:
+    except (OSError, RuntimeError, ValueError, ImportError) as exc:
         logger.info(
             "SentenceTransformer local cache unavailable (%s); using deterministic code embedder.",
             type(exc).__name__,
@@ -95,7 +95,7 @@ def _get_sentence_transformer():
     return _st_model
 
 
-def embed_texts(texts: Sequence[str]) -> List[List[float]]:
+def embed_texts(texts: Sequence[str]) -> list[list[float]]:
     """Generate unit-length embeddings for a batch of code chunks or queries."""
     if not texts:
         return []
@@ -104,6 +104,6 @@ def embed_texts(texts: Sequence[str]) -> List[List[float]]:
         try:
             vectors = model.encode(list(texts), normalize_embeddings=True)
             return [vec.tolist() for vec in vectors]
-        except Exception as exc:
+        except (RuntimeError, ValueError, TypeError) as exc:
             logger.warning("SentenceTransformer encode failed (%s); falling back.", type(exc).__name__)
     return [_deterministic_embed_one(t) for t in texts]

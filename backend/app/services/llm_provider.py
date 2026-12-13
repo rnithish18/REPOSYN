@@ -3,28 +3,27 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
 import time
-from typing import Dict, Optional
+from dataclasses import dataclass
 
-from groq import AsyncGroq
 import httpx
+from groq import AsyncGroq
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.core.redaction import redact_secrets
 
 logger = get_logger("llm_provider")
-_OLLAMA_BACKOFF_UNTIL: Dict[str, float] = {}
+_OLLAMA_BACKOFF_UNTIL: dict[str, float] = {}
 
 
 @dataclass
 class LLMGenerationResult:
-    content: Optional[str]
+    content: str | None
     provider_used: str
-    model_used: Optional[str]
+    model_used: str | None
     used_live_llm: bool
-    notice: Optional[str] = None
+    notice: str | None = None
 
 
 class LLMProvider:
@@ -36,10 +35,10 @@ class LLMProvider:
         system_prompt: str,
         user_prompt: str,
         preferred_provider: str = "auto",
-        preferred_model: Optional[str] = None,
+        preferred_model: str | None = None,
         temperature: float = 0.15,
         max_tokens: int = 1600,
-        timeout_seconds: Optional[float] = None,
+        timeout_seconds: float | None = None,
     ) -> LLMGenerationResult:
         settings = get_settings()
         timeout = timeout_seconds or float(settings.agent_timeout_seconds)
@@ -62,7 +61,7 @@ class LLMProvider:
                 providers_to_try.append("groq")
             providers_to_try.append("ollama")
 
-        last_error: Optional[str] = None
+        last_error: str | None = None
 
         for provider in providers_to_try:
             if provider == "groq":
@@ -135,7 +134,7 @@ class LLMProvider:
                         model_used=model,
                         used_live_llm=True,
                     )
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - isolate provider SDK errors to fall back cleanly
                 logger.warning(
                     "Groq inference attempt=%d failed (%s)", attempt + 1, type(exc).__name__
                 )
@@ -192,7 +191,7 @@ class LLMProvider:
                         model_used=model,
                         used_live_llm=True,
                     )
-        except Exception as exc:
+        except (httpx.HTTPError, OSError, RuntimeError, ValueError, TimeoutError) as exc:
             _OLLAMA_BACKOFF_UNTIL[base_url] = time.monotonic() + 10.0
             logger.info("Ollama local inference unavailable (%s)", type(exc).__name__)
         return LLMGenerationResult(

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import base64
-from typing import Any, Dict
+from typing import Any
 
-from fastapi.testclient import TestClient
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 from app.ingestion.file_filter import (
     build_gitignore_spec,
@@ -23,7 +23,7 @@ from app.ingestion.github import (
 )
 
 
-def _register_and_headers(client: TestClient, email: str) -> Dict[str, str]:
+def _register_and_headers(client: TestClient, email: str) -> dict[str, str]:
     resp = client.post(
         "/api/v1/auth/register",
         json={"name": "Repo User", "email": email, "password": "StrongPassword123!"},

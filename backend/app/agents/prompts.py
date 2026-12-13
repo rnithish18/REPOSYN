@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from app.core.redaction import redact_secrets
 
@@ -16,9 +16,9 @@ UNTRUSTED_SECURITY_PREAMBLE = """SECURITY & GROUNDING CONTRACT:
 - Return ONLY valid JSON matching the requested schema."""
 
 
-def wrap_untrusted_files(files: List[Dict[str, Any]], *, max_chars: int = 18000) -> str:
+def wrap_untrusted_files(files: list[dict[str, Any]], *, max_chars: int = 18000) -> str:
     """Format bounded, secret-redacted repository source snippets safely as untrusted data."""
-    parts: List[str] = []
+    parts: list[str] = []
     used = 0
     for f in files:
         path = f.get("file_path", "")
@@ -40,7 +40,7 @@ def wrap_untrusted_files(files: List[Dict[str, Any]], *, max_chars: int = 18000)
     return "<untrusted_repository_context>\n" + "\n".join(parts) + "\n</untrusted_repository_context>"
 
 
-def extract_json_object(raw_text: Optional[str]) -> Optional[Dict[str, Any]]:
+def extract_json_object(raw_text: str | None) -> dict[str, Any] | None:
     """Safely parse a JSON object from an LLM response, stripping optional markdown fences."""
     if not raw_text:
         return None
