@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -91,7 +91,7 @@ export const AgentsPage: React.FC = () => {
     queryFn: fetchRepositories,
   });
 
-  const repos = reposQuery.data?.items ?? [];
+  const repos = useMemo(() => reposQuery.data?.items ?? [], [reposQuery.data?.items]);
 
   useEffect(() => {
     if (!selectedRepoId && repos.length > 0) {
@@ -107,15 +107,16 @@ export const AgentsPage: React.FC = () => {
     enabled: Boolean(activeRepo?.id),
   });
 
-  const jobs = jobsQuery.data?.items ?? [];
+  const jobs = useMemo(() => jobsQuery.data?.items ?? [], [jobsQuery.data?.items]);
 
   useEffect(() => {
+    if (!jobsQuery.isSuccess) return;
     if (jobs.length > 0 && (!activeJobId || !jobs.some((j) => j.id === activeJobId))) {
       setActiveJobId(jobs[0].id);
-    } else if (jobs.length === 0) {
+    } else if (jobs.length === 0 && activeJobId !== null) {
       setActiveJobId(null);
     }
-  }, [jobs, activeJobId, setActiveJobId]);
+  }, [jobsQuery.isSuccess, jobs, activeJobId, setActiveJobId]);
 
   const jobDetailQuery = useQuery({
     queryKey: ["analysis-job", activeJobId],

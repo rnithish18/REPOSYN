@@ -68,9 +68,9 @@ export const LandingPage: React.FC = () => {
   const token = useAuthStore((s) => s.token);
 
   return (
-    <div className="min-h-screen bg-[#090b0d] text-[#f4f6f7] flex flex-col">
+    <div className="min-h-screen bg-[#090b0d] text-[#f4f6f7] flex flex-col overflow-x-hidden">
       <header className="border-b border-[#222933] bg-[#090b0d]/95 sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-6 h-18 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-18 flex items-center justify-between gap-2">
           <BrandLogo showTagline />
           <nav className="hidden md:flex items-center gap-7 text-sm text-[#aab2b9]">
             <a href="#features" className="hover:text-white transition-colors">
@@ -86,16 +86,16 @@ export const LandingPage: React.FC = () => {
               Security
             </a>
           </nav>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <Link
               to="/demo"
-              className="px-4 py-2 rounded-lg border border-[#222933] text-sm font-medium text-[#aab2b9] hover:text-white hover:border-[#323c4a] transition-colors"
+              className="hidden sm:inline-flex px-4 py-2 rounded-lg border border-[#222933] text-sm font-medium text-[#aab2b9] hover:text-white hover:border-[#323c4a] transition-colors"
             >
               Explore Demo
             </Link>
             <Link
               to={token ? "/dashboard" : "/login"}
-              className="px-4 py-2 rounded-lg bg-[#ff7a18] text-[#090b0d] text-sm font-semibold hover:bg-[#ff8c38] transition-colors inline-flex items-center gap-2"
+              className="px-3 sm:px-4 py-2 rounded-lg bg-[#ff7a18] text-[#090b0d] text-xs sm:text-sm font-semibold hover:bg-[#ff8c38] transition-colors inline-flex items-center gap-1.5 sm:gap-2"
             >
               <span>{token ? "Open Workspace" : "Connect GitHub"}</span>
               <ArrowRight size={15} />
