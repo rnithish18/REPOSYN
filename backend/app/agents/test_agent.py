@@ -181,7 +181,7 @@ async def run_test_architect_agent(state: OrchestratorState) -> dict[str, Any]:
     if targets:
         llm = LLMProvider()
         target_files = [f for f in files if f["file_path"] in {t[0] for t in targets}]
-        context = wrap_untrusted_files(target_files, max_chars=12000)
+        context = wrap_untrusted_files(target_files, max_chars=7500)
         prompt = (
             "Generate focused unit tests for these testable targets:\n"
             + "\n".join(

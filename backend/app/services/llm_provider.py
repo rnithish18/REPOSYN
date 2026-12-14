@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import time
 from dataclasses import dataclass
 
@@ -15,6 +16,16 @@ from app.core.redaction import redact_secrets
 
 logger = get_logger("llm_provider")
 _OLLAMA_BACKOFF_UNTIL: dict[str, float] = {}
+_GROQ_SEMAPHORES: dict[int, asyncio.Semaphore] = {}
+
+
+def _get_groq_semaphore() -> asyncio.Semaphore:
+    loop_id = id(asyncio.get_running_loop())
+    sem = _GROQ_SEMAPHORES.get(loop_id)
+    if sem is None:
+        sem = asyncio.Semaphore(1)
+        _GROQ_SEMAPHORES[loop_id] = sem
+    return sem
 
 
 @dataclass
@@ -114,32 +125,44 @@ class LLMProvider:
         max_tokens: int,
         timeout: float,
     ) -> LLMGenerationResult:
-        for attempt in range(2):
-            try:
-                client = AsyncGroq(api_key=api_key, timeout=timeout)
-                completion = await client.chat.completions.create(
-                    model=model,
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_prompt},
-                    ],
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                )
-                text = (completion.choices[0].message.content or "").strip()
-                if text:
-                    return LLMGenerationResult(
-                        content=redact_secrets(text, [api_key]),
-                        provider_used="groq",
-                        model_used=model,
-                        used_live_llm=True,
+        sem = _get_groq_semaphore()
+        async with sem:
+            for attempt in range(4):
+                try:
+                    client = AsyncGroq(api_key=api_key, timeout=timeout)
+                    completion = await client.chat.completions.create(
+                        model=model,
+                        messages=[
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": user_prompt},
+                        ],
+                        temperature=temperature,
+                        max_tokens=max_tokens,
                     )
-            except Exception as exc:  # noqa: BLE001 - isolate provider SDK errors to fall back cleanly
-                logger.warning(
-                    "Groq inference attempt=%d failed (%s)", attempt + 1, type(exc).__name__
-                )
-                if attempt == 0:
-                    await asyncio.sleep(0.6)
+                    text = (completion.choices[0].message.content or "").strip()
+                    if text:
+                        await asyncio.sleep(1.8)
+                        return LLMGenerationResult(
+                            content=redact_secrets(text, [api_key]),
+                            provider_used="groq",
+                            model_used=model,
+                            used_live_llm=True,
+                        )
+                except Exception as exc:  # noqa: BLE001 - isolate provider SDK errors to fall back cleanly
+                    logger.warning(
+                        "Groq inference attempt=%d failed (%s)", attempt + 1, type(exc).__name__
+                    )
+                    if attempt < 3:
+                        if type(exc).__name__ == "RateLimitError":
+                            delay = min(35.0, 10.0 * (attempt + 1))
+                            resp = getattr(exc, "response", None)
+                            hdrs = getattr(resp, "headers", None) if resp is not None else None
+                            if hdrs and "retry-after" in hdrs:
+                                with contextlib.suppress(ValueError):
+                                    delay = min(35.0, max(2.0, float(hdrs["retry-after"]) + 1.0))
+                            await asyncio.sleep(delay)
+                        else:
+                            await asyncio.sleep(1.0)
         return LLMGenerationResult(
             content=None,
             provider_used="deterministic_only",

@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     github_token: str = Field(default="", alias="GITHUB_TOKEN")
 
     groq_api_key: str = Field(default="", alias="GROQ_API_KEY")
-    groq_model: str = Field(default="llama-3.3-70b-versatile", alias="GROQ_MODEL")
+    groq_model: str = Field(default="qwen/qwen3.8-27b", alias="GROQ_MODEL")
     ollama_base_url: str = Field(default="http://localhost:11434", alias="OLLAMA_BASE_URL")
     ollama_model: str = Field(default="qwen2.5-coder:7b", alias="OLLAMA_MODEL")
 
@@ -58,8 +58,8 @@ class Settings(BaseSettings):
     max_file_size_bytes: int = 200_000
     max_total_repo_bytes: int = 5_000_000
     github_timeout_seconds: float = 20.0
-    analysis_timeout_seconds: int = 240
-    agent_timeout_seconds: int = 90
+    analysis_timeout_seconds: int = 480
+    agent_timeout_seconds: int = 240
     scanner_timeout_seconds: int = 90
 
     @property
@@ -76,7 +76,7 @@ class Settings(BaseSettings):
 
     @property
     def effective_groq_model(self) -> str:
-        return self.groq_model.strip() or "llama-3.3-70b-versatile"
+        return self.groq_model.strip() or "qwen/qwen3.8-27b"
 
 
 @lru_cache

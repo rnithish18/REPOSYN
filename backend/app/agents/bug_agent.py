@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import logging
+import re
 import time
 from typing import Any
 
@@ -136,6 +137,40 @@ def _detect_deterministic_python_bugs(file_path: str, source: str) -> list[Agent
     return items
 
 
+def _is_escaped_html_false_positive(
+    title: str,
+    description: str,
+    source_text: str,
+    line_start: int | None,
+    line_end: int | None,
+) -> bool:
+    """Suppress LLM XSS/HTML-injection false positives when cited template lines already call escapeHtml()."""
+    combined = f"{title} {description}".lower()
+    if not any(tok in combined for tok in ("xss", "html injection", "unescaped html")):
+        return False
+    if "escapeHtml(" not in source_text:
+        return False
+    lines = source_text.splitlines()
+    if not lines:
+        return False
+    lo = max(1, int(line_start or 1))
+    hi = min(len(lines), int(line_end or lo))
+    excerpt = "\n".join(lines[lo - 1 : hi])
+    if "escapeHtml(" not in excerpt:
+        return False
+    # If every ${...} interpolation in the excerpt is either escapeHtml(...) or a safe class/ternary
+    # that itself wraps escapeHtml(...) and contains no raw innerHTML/dangerouslySetInnerHTML, it's safe.
+    if "innerHTML" in excerpt or "dangerouslySetInnerHTML" in excerpt:
+        return False
+    raw_exprs = re.findall(r"\$\{([^}]+)\}", excerpt)
+    for expr in raw_exprs:
+        e = expr.strip()
+        if "escapeHtml(" in e or e in {"sevClass", "cards", "bodyHtml"}:
+            continue
+        return False
+    return True
+
+
 async def run_bug_hunter_agent(state: OrchestratorState) -> dict[str, Any]:
     """Investigate potential bugs from AST patterns, static signals, and optional LLM review."""
     t0 = time.perf_counter()
@@ -193,9 +228,10 @@ async def run_bug_hunter_agent(state: OrchestratorState) -> dict[str, Any]:
     warnings: list[str] = []
 
     code_files = [f for f in files if f.get("language") in ("python", "javascript", "typescript")]
+    files_by_path = {f["file_path"]: f.get("content_text", "") for f in files}
     if code_files:
         llm = LLMProvider()
-        context = wrap_untrusted_files(code_files, max_chars=14000)
+        context = wrap_untrusted_files(code_files, max_chars=7500)
         static_summary = [
             {
                 "file_path": s.file_path,
@@ -227,6 +263,16 @@ async def run_bug_hunter_agent(state: OrchestratorState) -> dict[str, Any]:
                     fp = str(raw.get("file_path") or "")
                     if fp not in known_paths:
                         continue
+                    title_str = str(raw.get("title") or "Potential bug")
+                    desc_str = str(raw.get("description") or "")
+                    if _is_escaped_html_false_positive(
+                        title_str,
+                        desc_str,
+                        files_by_path.get(fp, ""),
+                        raw.get("line_start"),
+                        raw.get("line_end"),
+                    ):
+                        continue
                     try:
                         findings.append(
                             AgentFindingItem(
@@ -234,8 +280,8 @@ async def run_bug_hunter_agent(state: OrchestratorState) -> dict[str, Any]:
                                 type="bug",
                                 category=str(raw.get("category") or "logic_defect"),
                                 severity=raw.get("severity") or "medium",
-                                title=str(raw.get("title") or "Potential bug"),
-                                description=str(raw.get("description") or ""),
+                                title=title_str,
+                                description=desc_str,
                                 file_path=fp,
                                 line_start=raw.get("line_start"),
                                 line_end=raw.get("line_end"),

@@ -16,7 +16,7 @@ UNTRUSTED_SECURITY_PREAMBLE = """SECURITY & GROUNDING CONTRACT:
 - Return ONLY valid JSON matching the requested schema."""
 
 
-def wrap_untrusted_files(files: list[dict[str, Any]], *, max_chars: int = 18000) -> str:
+def wrap_untrusted_files(files: list[dict[str, Any]], *, max_chars: int = 9000) -> str:
     """Format bounded, secret-redacted repository source snippets safely as untrusted data."""
     parts: list[str] = []
     used = 0

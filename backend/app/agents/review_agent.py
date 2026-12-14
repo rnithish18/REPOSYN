@@ -208,7 +208,7 @@ async def run_code_review_agent(state: OrchestratorState) -> dict[str, Any]:
     code_files = [f for f in files if f.get("language") in ("python", "javascript", "typescript")]
     if code_files:
         llm = LLMProvider()
-        context = wrap_untrusted_files(code_files, max_chars=14000)
+        context = wrap_untrusted_files(code_files, max_chars=7500)
         prompt = (
             f"Deterministic quality findings already surfaced: {len(findings)}.\n"
             f"Review these files for readability, naming, modularity, and performance opportunities:\n"

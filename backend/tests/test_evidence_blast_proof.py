@@ -243,3 +243,33 @@ def test_evidence_blast_proof_endpoints_e2e(client: TestClient, monkeypatch) -> 
     assert prove.status_code == 200
     assert prove.json()["status"] == "sandbox_unavailable"
     assert "--network=none" in prove.json()["container_constraints"]
+
+
+def test_bug_hunter_suppresses_escaped_html_xss_false_positive() -> None:
+    from app.agents.bug_agent import _is_escaped_html_false_positive
+
+    ts_src = (
+        "function escapeHtml(raw: string): string { return raw; }\n"
+        "const card = `<div class=\"card\">\n"
+        "  <span class=\"badge ${sevClass}\">${escapeHtml(f.severity)}</span>\n"
+        "  <h3>${escapeHtml(f.title)}</h3>\n"
+        "</div>`;\n"
+    )
+    assert _is_escaped_html_false_positive(
+        "Potential XSS via unescaped HTML injection in results panel",
+        "Template literal interpolates unescaped finding fields.",
+        ts_src,
+        2,
+        5,
+    )
+    unsafe_src = (
+        "function escapeHtml(raw: string): string { return raw; }\n"
+        "const card = `<h3>${f.title}</h3>`;\n"
+    )
+    assert not _is_escaped_html_false_positive(
+        "Potential XSS via unescaped HTML injection",
+        "Unescaped title",
+        unsafe_src,
+        2,
+        2,
+    )
