@@ -171,7 +171,7 @@ async def run_test_architect_agent(state: OrchestratorState) -> dict[str, Any]:
         return {"agent_summaries": [summary.model_dump()]}
 
     files = state.get("files", [])
-    targets = select_testable_targets(files, max_targets=6)
+    targets = select_testable_targets(files, max_targets=3)
     suggestions: list[AgentGeneratedTestItem] = []
 
     provider_mode = "deterministic_only"
@@ -195,6 +195,7 @@ async def run_test_architect_agent(state: OrchestratorState) -> dict[str, Any]:
             user_prompt=prompt,
             preferred_provider=state.get("preferred_provider", "auto"),
             preferred_model=state.get("preferred_model"),
+            max_tokens=2200,
         )
         if llm_res.used_live_llm and llm_res.content:
             provider_mode = llm_res.provider_used

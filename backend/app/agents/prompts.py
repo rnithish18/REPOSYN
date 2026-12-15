@@ -41,10 +41,10 @@ def wrap_untrusted_files(files: list[dict[str, Any]], *, max_chars: int = 9000) 
 
 
 def extract_json_object(raw_text: str | None) -> dict[str, Any] | None:
-    """Safely parse a JSON object from an LLM response, stripping optional markdown fences."""
+    """Safely parse a JSON object from an LLM response, stripping reasoning tags and markdown fences."""
     if not raw_text:
         return None
-    cleaned = raw_text.strip()
+    cleaned = re.sub(r"<think>[\s\S]*?</think>", "", raw_text, flags=re.IGNORECASE).strip()
     fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)```", cleaned)
     if fence_match:
         cleaned = fence_match.group(1).strip()

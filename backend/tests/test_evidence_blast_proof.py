@@ -273,3 +273,22 @@ def test_bug_hunter_suppresses_escaped_html_xss_false_positive() -> None:
         2,
         2,
     )
+
+
+def test_bug_hunter_reports_mixed_escaped_and_unescaped_xss() -> None:
+    from app.agents.bug_agent import _is_escaped_html_false_positive
+
+    mixed_src = (
+        "function escapeHtml(raw: string): string { return raw; }\n"
+        "const card = `<div class=\"card\">\n"
+        "  <span class=\"badge\">${escapeHtml(f.severity)}</span>\n"
+        "  <h3>${f.title}</h3>\n"
+        "</div>`;\n"
+    )
+    assert not _is_escaped_html_false_positive(
+        "Potential XSS via unescaped HTML injection in results panel",
+        "One field is escaped but f.title is unescaped.",
+        mixed_src,
+        2,
+        5,
+    )
