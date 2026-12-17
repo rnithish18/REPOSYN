@@ -1,0 +1,79 @@
+rules:
+  - id: python-subprocess-shell-true
+    patterns:
+      - pattern: subprocess.$FUNC(..., shell=True, ...)
+    message: Avoid subprocess with shell=True; pass argument lists with shell=False.
+    languages: [python]
+    severity: ERROR
+
+  - id: python-unsafe-eval-exec
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+    message: Avoid dynamic eval() or exec() on untrusted input.
+    languages: [python]
+    severity: ERROR
+
+  - id: python-unsafe-pickle-yaml
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+      - pattern: yaml.load($X)
+    message: Unsafe deserialization; use json or yaml.safe_load().
+    languages: [python]
+    severity: ERROR
+
+  - id: python-httpx-no-verify
+    pattern-either:
+      - pattern: httpx.AsyncClient(..., verify=False, ...)
+      - pattern: httpx.Client(..., verify=False, ...)
+      - pattern: requests.$METHOD(..., verify=False, ...)
+    message: TLS certificate verification must not be disabled.
+    languages: [python]
+    severity: ERROR
+
+  - id: python-weak-hash-md5-sha1
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+    message: Avoid weak MD5/SHA1 hash algorithms for security-sensitive digests.
+    languages: [python]
+    severity: WARNING
+
+  - id: ts-dangerously-set-inner-html
+    pattern: dangerouslySetInnerHTML
+    message: Avoid dangerouslySetInnerHTML unless input is strictly sanitized.
+    languages: [typescript, javascript]
+    severity: ERROR
+
+  - id: ts-inner-html-assignment
+    pattern: $EL.innerHTML = $VAL
+    message: Avoid direct innerHTML assignment; use textContent or escaped templates.
+    languages: [typescript, javascript]
+    severity: ERROR
+
+  - id: ts-eval-usage
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+    message: Avoid eval() or new Function() in browser/extension code.
+    languages: [typescript, javascript]
+    severity: ERROR
+
+  - id: python-bare-except
+    pattern: |
+      try:
+          ...
+      except:
+          ...
+    message: Avoid bare except clauses; catch explicit exception types.
+    languages: [python]
+    severity: WARNING
+
+  - id: python-hardcoded-sql-fstring
+    pattern-either:
+      - pattern: $CURSOR.execute(f"...")
+      - pattern: text(f"...")
+    message: Avoid f-string interpolation in SQL queries; use bound parameters.
+    languages: [python]
+    severity: ERROR

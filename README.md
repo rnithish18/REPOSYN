@@ -147,6 +147,10 @@ cd ..\vscode-extension
 npm test
 ```
 
+- **PostgreSQL & Docker Compose:** Start PostgreSQL on `5432` (or set `POSTGRES_PORT=5433` in `.env` when `5432` is busy) via `docker compose --env-file .env -f infrastructure/docker-compose.yml up -d --wait postgres`, then run `alembic upgrade head`.
+- **Semgrep in Docker:** Run `docker run --rm --network=none -v "<repo>/infrastructure/semgrep-rules.yml:/rules.yml:ro" -v "<repo>/backend/app:/target/backend_app:ro" semgrep/semgrep semgrep --config /rules.yml --no-git-ignore --metrics=off /target`.
+- **Proof Mode Sandbox:** Executes reproducing tests strictly inside `python:3.12-slim` with `--network=none --read-only --cap-drop=ALL --cpus=0.5 --memory=256m --pids-limit=64` and zero host secrets (fail-closed if Docker is unavailable).
+
 ### 7. Quick Offline Demo Walkthrough
 1. Start the backend (`uvicorn app.main:app --port 8000`) and web app (`npm run dev`).
 2. Open `http://localhost:5173`, register an account, and sign in.

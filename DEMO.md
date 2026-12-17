@@ -10,9 +10,13 @@ This guide walks through running REPOSYN locally and demonstrating its core work
   - Docker Desktop (for PostgreSQL/Redis via `infrastructure/docker-compose.yml`, Semgrep container scans, and **Proof Mode** `--network=none` sandbox execution)
   - `GROQ_API_KEY` in `.env` (or local Ollama on `http://localhost:11434`) for LLM natural-language synthesis
 
-## 2. Start Backend & Web UI
+## 2. Start PostgreSQL, Backend & Web UI
 
 ```powershell
+# Optional: Start PostgreSQL via Docker Compose (set POSTGRES_PORT=5433 in .env if 5432 is busy)
+docker compose --env-file .env -f infrastructure/docker-compose.yml up -d --wait postgres
+cd backend; .\.venv\Scripts\alembic.exe upgrade head; cd ..
+
 # Terminal 1 — FastAPI Backend
 cd backend
 .\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000

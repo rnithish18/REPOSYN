@@ -71,7 +71,7 @@ def _mark_agent_running(job_id: str, agent_name: str, activity: str) -> None:
         )
         if run is not None:
             run.status = "running"
-            run.current_activity = activity
+            run.current_activity = (activity or "running")[:250]
             run.progress_pct = 25
             run.started_at = utc_now()
             db.commit()
@@ -91,11 +91,11 @@ def _finalize_agent_run(
             )
         )
         if run is not None:
-            run.status = summary["status"]
-            run.current_activity = summary.get("summary_text") or summary["status"]
+            run.status = str(summary["status"])[:40]
+            run.current_activity = str(summary.get("summary_text") or summary["status"])[:250]
             run.progress_pct = 100
-            run.provider_mode = summary.get("provider_mode", "deterministic_only")
-            run.model_used = summary.get("model_used")
+            run.provider_mode = str(summary.get("provider_mode", "deterministic_only"))[:40]
+            run.model_used = (str(summary["model_used"])[:120] if summary.get("model_used") else None)
             run.duration_ms = int(summary.get("duration_ms") or 0)
             run.error_message = summary.get("error_message")
             run.result_json = result_payload or summary.get("metrics") or {}

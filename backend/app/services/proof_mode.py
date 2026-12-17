@@ -19,7 +19,8 @@ SANDBOX_IMAGE = "python:3.12-slim"
 SANDBOX_CONSTRAINTS = [
     "--network=none",
     "--read-only",
-    "--tmpfs /tmp:rw,nosuid,nodev,size=64m",
+    "--tmpfs",
+    "/tmp:rw,nosuid,nodev,size=64m",
     "--cap-drop=ALL",
     "--security-opt=no-new-privileges:true",
     "--cpus=0.5",
@@ -110,6 +111,13 @@ def build_reproducing_test(finding: Finding, repo_file: RepoFile | None) -> tupl
 
 def build_hardened_docker_command(workspace_dir: Path, test_rel_path: str = "test_repro.py") -> list[str]:
     """Construct the hardened, network-disabled, secret-free Docker command."""
+    module_name = Path(test_rel_path).stem
+    runner = (
+        f"import {module_name} as m; "
+        "fns = [getattr(m, n) for n in dir(m) if n.startswith('test_')]; "
+        "[fn() for fn in fns]; "
+        "print(f'PASSED {len(fns)} test(s)')"
+    )
     return [
         "docker",
         "run",
@@ -125,10 +133,8 @@ def build_hardened_docker_command(workspace_dir: Path, test_rel_path: str = "tes
         "/workspace",
         SANDBOX_IMAGE,
         "python",
-        "-m",
-        "pytest",
-        "-q",
-        f"/workspace/{test_rel_path}",
+        "-c",
+        runner,
     ]
 
 
@@ -138,11 +144,11 @@ def _is_docker_ready() -> tuple[bool, str]:
         return False, "Docker CLI is not installed on this host."
     try:
         proc = subprocess.run(
-            [docker_bin, "info", "--format", "{{.ServerVersion}}"],
+            [docker_bin, "version", "--format", "{{.Server.Version}}"],
             check=False,
             capture_output=True,
             text=True,
-            timeout=5,
+            timeout=15,
             encoding="utf-8",
             errors="replace",
         )
@@ -157,7 +163,7 @@ def run_proof_mode_for_finding(
     finding: Finding,
     repo_files: list[RepoFile],
     *,
-    timeout_seconds: int = 20,
+    timeout_seconds: int = 45,
 ) -> dict[str, Any]:
     """Generate a reproducing test and run it ONLY inside an isolated Docker sandbox."""
     file_by_path = {rf.file_path: rf for rf in repo_files}
