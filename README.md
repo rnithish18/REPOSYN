@@ -150,6 +150,10 @@ npm test
 - **PostgreSQL & Docker Compose:** Start PostgreSQL on `5432` (or set `POSTGRES_PORT=5433` in `.env` when `5432` is busy) via `docker compose --env-file .env -f infrastructure/docker-compose.yml up -d --wait postgres`, then run `alembic upgrade head`.
 - **Semgrep in Docker:** Run `docker run --rm --network=none -v "<repo>/infrastructure/semgrep-rules.yml:/rules.yml:ro" -v "<repo>/backend/app:/target/backend_app:ro" semgrep/semgrep semgrep --config /rules.yml --no-git-ignore --metrics=off /target`.
 - **Proof Mode Sandbox:** Executes reproducing tests strictly inside `python:3.12-slim` with `--network=none --read-only --cap-drop=ALL --cpus=0.5 --memory=256m --pids-limit=64` and zero host secrets (fail-closed if Docker is unavailable).
+- **Fix Preview:** Generates a unified-diff patch via `LLMProvider`, verifies it in a temporary copy using Docker Proof Mode (`Verified` only if the test passes, else `Unverified`), and provides a read-only **Copy patch** action without applying or committing changes.
+- **Scan Comparison & Health Score:** Diffs new, resolved, and unchanged findings between two scans of a repository and computes a repository health score with an explicit formula and multi-scan trend chart in Analytics.
+- **Dependency Vulnerability Scan:** Runs `pip-audit` on `requirements*.txt` and `npm audit` on `package-lock.json` inside `reposyn-dep-audit:latest` (`docker build -t reposyn-dep-audit:latest -f infrastructure/dep-audit.Dockerfile infrastructure`) and reports explicit status notices whenever a scan cannot run.
+- **Read-Only Pull Request Review:** Fetches only changed files and diff hunks from a GitHub PR URL (`POST /api/v1/repositories/review-pr`) and runs agents on those changes without commenting or writing to GitHub.
 
 ### 7. Quick Offline Demo Walkthrough
 1. Start the backend (`uvicorn app.main:app --port 8000`) and web app (`npm run dev`).
@@ -178,6 +182,10 @@ npm test
 | Repository Chatbot | Analytics & Reports |
 |---|---|
 | ![Repository Chatbot](docs/screenshots/chat.png) | ![Analytics](docs/screenshots/analytics.png) |
+
+| Code Review & PR Review | |
+|---|---|
+| ![Code Review & PR Review](docs/screenshots/review.png) | |
 
 ---
 
