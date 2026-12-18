@@ -4,7 +4,8 @@ All notable changes to REPOSYN are documented in this file.
 
 ## [1.1.0] - 2026-12-13
 
-### Evidence Trail, Blast Radius, Proof Mode & Hardening
+### Evidence Trail, Blast Radius, Proof Mode, Fix Preview & Hardening
+- **Fix Preview:** Added `backend/app/services/fix_preview.py` and `POST /api/v1/analysis/{job_id}/findings/{finding_id}/fix-preview` to generate a unified-diff patch via `LLMProvider`, apply it in an isolated temporary copy, and re-run the Proof Mode test inside `--network=none` Docker (`Verified` only when the test passes, `Unverified` otherwise). Integrated into `FindingCard.tsx` and `BugsPage.tsx` with a read-only **Copy patch** button.
 - **Evidence Trail (Item 7):** Added `backend/app/analysis/evidence_trail.py` and `GET /api/v1/analysis/{job_id}/evidence-trail` to validate every finding's commit SHA, indexed file existence, and 1-based line bounds with redacted source excerpts; integrated into `BugsPage.tsx`, `SecurityPage.tsx`, and `FindingCard.tsx`.
 - **Blast Radius (Item 8):** Added `backend/app/parsing/blast_radius.py`, `GET /api/v1/repositories/{repo_id}/blast-radius`, and `BlastRadiusView.tsx` inside `ExplorerPage.tsx` to visualize direct/transitive file dependents and function call sites with `@xyflow/react`.
 - **Proof Mode (Item 9):** Added `backend/app/services/proof_mode.py` and `POST /api/v1/analysis/{job_id}/findings/{finding_id}/prove` to generate reproducing tests and execute them strictly inside a fail-closed, secret-free `--network=none` Docker container (`--read-only`, `--cap-drop=ALL`, `--cpus=0.5`, `--memory=256m`, `--pids-limit=64`).

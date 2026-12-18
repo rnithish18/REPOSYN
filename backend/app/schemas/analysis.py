@@ -218,3 +218,15 @@ class ProofModeResponse(BaseModel):
     exit_code: int | None = None
     output: str
 
+
+class FixPreviewResponse(BaseModel):
+    finding_id: str
+    patched_file_path: str
+    patch_diff: str
+    verification_status: Literal["Verified", "Unverified"]
+    provider_used: str
+    model_used: str
+    container_isolated: bool
+    test_output: str
+    error: str | None = None
+

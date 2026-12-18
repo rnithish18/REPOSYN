@@ -10,6 +10,7 @@ import type {
   DependencyGraphResponse,
   EvidenceTrailResponse,
   FindingItem,
+  FixPreviewResponse,
   HealthResponse,
   ProofModeResponse,
   ProviderSettingsResponse,
@@ -333,6 +334,16 @@ export const proveFindingInSandbox = async (
 ): Promise<ProofModeResponse> => {
   const response = await api.post<ProofModeResponse>(
     `/analysis/${jobId}/findings/${findingId}/prove`
+  );
+  return response.data;
+};
+
+export const generateBugFixPreview = async (
+  jobId: string,
+  findingId: string
+): Promise<FixPreviewResponse> => {
+  const response = await api.post<FixPreviewResponse>(
+    `/analysis/${jobId}/findings/${findingId}/fix-preview`
   );
   return response.data;
 };

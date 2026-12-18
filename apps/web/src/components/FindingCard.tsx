@@ -3,13 +3,20 @@ import {
   AlertOctagon,
   AlertTriangle,
   CheckCircle2,
+  Copy,
   FileCode2,
   FlaskConical,
   Info,
   ShieldAlert,
   ShieldCheck,
+  Wrench,
 } from "lucide-react";
-import type { EvidenceTrailItem, FindingItem, ProofModeResponse } from "../types/api";
+import type {
+  EvidenceTrailItem,
+  FindingItem,
+  FixPreviewResponse,
+  ProofModeResponse,
+} from "../types/api";
 
 interface FindingCardProps {
   finding: FindingItem;
@@ -19,6 +26,9 @@ interface FindingCardProps {
   onProve?: (findingId: string) => void;
   proveResult?: ProofModeResponse;
   isProving?: boolean;
+  onFixPreview?: (findingId: string) => void;
+  fixPreviewResult?: FixPreviewResponse;
+  isGeneratingFix?: boolean;
 }
 
 const STATUS_OPTIONS = [
@@ -67,8 +77,12 @@ export const FindingCard: React.FC<FindingCardProps> = ({
   onProve,
   proveResult,
   isProving,
+  onFixPreview,
+  fixPreviewResult,
+  isGeneratingFix,
 }) => {
   const [showExcerpt, setShowExcerpt] = useState(false);
+  const [copiedPatch, setCopiedPatch] = useState(false);
   const loc = finding.line_start
     ? finding.line_end && finding.line_end !== finding.line_start
       ? `${finding.file_path}:${finding.line_start}-${finding.line_end}`
@@ -142,7 +156,7 @@ export const FindingCard: React.FC<FindingCardProps> = ({
         </div>
       )}
 
-      {(evidenceTrail || onProve) && (
+      {(evidenceTrail || onProve || (onFixPreview && finding.type === "bug")) && (
         <div className="pt-2 border-t border-[#1b222c] flex flex-wrap items-center justify-between gap-2 text-[11px]">
           {evidenceTrail ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -173,17 +187,30 @@ export const FindingCard: React.FC<FindingCardProps> = ({
             <span />
           )}
 
-          {onProve && (
-            <button
-              type="button"
-              disabled={isProving}
-              onClick={() => onProve(finding.id)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#141a21] border border-[#222933] hover:border-[#ff7a18]/50 text-[#f4f6f7] hover:text-[#ff7a18] disabled:opacity-50 font-mono-code"
-            >
-              <FlaskConical size={12} />
-              <span>{isProving ? "Running Sandbox..." : "Prove in Sandbox"}</span>
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {onProve && (
+              <button
+                type="button"
+                disabled={isProving}
+                onClick={() => onProve(finding.id)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#141a21] border border-[#222933] hover:border-[#ff7a18]/50 text-[#f4f6f7] hover:text-[#ff7a18] disabled:opacity-50 font-mono-code"
+              >
+                <FlaskConical size={12} />
+                <span>{isProving ? "Running Sandbox..." : "Prove in Sandbox"}</span>
+              </button>
+            )}
+            {onFixPreview && finding.type === "bug" && (
+              <button
+                type="button"
+                disabled={isGeneratingFix}
+                onClick={() => onFixPreview(finding.id)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#141a21] border border-[#222933] hover:border-[#c7ff35]/50 text-[#f4f6f7] hover:text-[#c7ff35] disabled:opacity-50 font-mono-code"
+              >
+                <Wrench size={12} />
+                <span>{isGeneratingFix ? "Verifying Patch..." : "Generate Fix Preview"}</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -211,6 +238,57 @@ export const FindingCard: React.FC<FindingCardProps> = ({
           <pre className="p-2.5 rounded bg-[#0c0f13] border border-[#1d242d] text-[11px] font-mono-code text-[#f4f6f7] overflow-x-auto">
             {proveResult.test_code}
           </pre>
+        </div>
+      )}
+
+      {fixPreviewResult && (
+        <div className="p-3 rounded-lg bg-[#090b0d] border border-[#222933] space-y-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border font-mono-code text-[11px] ${
+                  fixPreviewResult.verification_status === "Verified"
+                    ? "bg-[#c7ff35]/10 border-[#c7ff35]/40 text-[#c7ff35]"
+                    : "bg-amber-500/10 border-amber-500/40 text-amber-300"
+                }`}
+              >
+                <ShieldCheck size={12} />
+                <span>Fix Preview: {fixPreviewResult.verification_status}</span>
+              </span>
+              <span className="font-mono-code text-[10px] text-[#6f7883]">
+                {fixPreviewResult.provider_used}/{fixPreviewResult.model_used}
+                {fixPreviewResult.container_isolated ? " · Docker sandbox" : ""}
+              </span>
+            </div>
+            {fixPreviewResult.patch_diff && (
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(fixPreviewResult.patch_diff);
+                  setCopiedPatch(true);
+                  setTimeout(() => setCopiedPatch(false), 1800);
+                }}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#141a21] border border-[#222933] hover:border-[#ff7a18]/50 text-[#f4f6f7] hover:text-[#ff7a18] font-mono-code text-[11px]"
+              >
+                <Copy size={11} />
+                <span>{copiedPatch ? "Copied" : "Copy patch"}</span>
+              </button>
+            )}
+          </div>
+          {fixPreviewResult.error && (
+            <p className="text-[11px] text-amber-300">{fixPreviewResult.error}</p>
+          )}
+          {fixPreviewResult.test_output && (
+            <p className="text-[11px] text-[#aab2b9]">{fixPreviewResult.test_output}</p>
+          )}
+          {fixPreviewResult.patch_diff && (
+            <pre className="p-2.5 rounded bg-[#0c0f13] border border-[#1d242d] text-[11px] font-mono-code text-[#f4f6f7] overflow-x-auto">
+              {fixPreviewResult.patch_diff}
+            </pre>
+          )}
+          <p className="text-[10px] text-[#6f7883]">
+            Read-only preview. REPOSYN never applies or commits patches automatically.
+          </p>
         </div>
       )}
     </article>

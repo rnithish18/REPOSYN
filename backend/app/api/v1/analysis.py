@@ -52,6 +52,7 @@ from app.schemas.analysis import (
     EvidenceTrailResponse,
     FindingListResponse,
     FindingOut,
+    FixPreviewResponse,
     GenerateTestsRequest,
     ProofModeResponse,
     StartAnalysisRequest,
@@ -60,6 +61,7 @@ from app.schemas.analysis import (
     TestSuggestionOut,
     UpdateFindingStatusRequest,
 )
+from app.services.fix_preview import generate_and_verify_fix_preview
 from app.services.llm_provider import LLMProvider
 from app.services.proof_mode import run_proof_mode_for_finding
 from app.services.report_service import build_repository_report, render_report_markdown
@@ -393,6 +395,34 @@ def prove_finding_in_sandbox(
         db.add(finding)
         db.commit()
     return ProofModeResponse(**result)
+
+
+@router.post(
+    "/analysis/{job_id}/findings/{finding_id}/fix-preview",
+    response_model=FixPreviewResponse,
+)
+async def generate_bug_fix_preview(
+    job_id: str,
+    finding_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> FixPreviewResponse:
+    """Generate a unified-diff patch with the LLM and verify it in Docker Proof Mode without applying it."""
+    job = _get_owned_job(job_id, user, db)
+    finding = db.get(Finding, finding_id)
+    if finding is None or finding.job_id != job.id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "FINDING_NOT_FOUND", "message": "Finding not found for this job."},
+        )
+    if finding.type != "bug":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "NOT_A_BUG_FINDING", "message": "Fix preview is only available for bug findings."},
+        )
+    repo_files = db.scalars(select(RepoFile).where(RepoFile.repo_id == job.repo_id)).all()
+    result = await generate_and_verify_fix_preview(finding, list(repo_files))
+    return FixPreviewResponse(**result)
 
 
 @router.post("/analysis/{job_id}/review", response_model=CodeReviewResponse)

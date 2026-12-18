@@ -9,11 +9,12 @@ import {
   fetchJobFindings,
   fetchRepositories,
   fetchRepositoryJobs,
+  generateBugFixPreview,
   proveFindingInSandbox,
   updateFindingStatus,
 } from "../services/api";
 import { useAuthStore } from "../store/authStore";
-import type { ProofModeResponse } from "../types/api";
+import type { FixPreviewResponse, ProofModeResponse } from "../types/api";
 
 export const BugsPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -66,6 +67,8 @@ export const BugsPage: React.FC = () => {
 
   const [proofResults, setProofResults] = useState<Record<string, ProofModeResponse>>({});
   const [provingId, setProvingId] = useState<string | null>(null);
+  const [fixPreviewResults, setFixPreviewResults] = useState<Record<string, FixPreviewResponse>>({});
+  const [generatingFixId, setGeneratingFixId] = useState<string | null>(null);
 
   const evidenceQuery = useQuery({
     queryKey: ["evidence-trail", activeJobId],
@@ -89,6 +92,15 @@ export const BugsPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["bug-findings", activeJobId] });
     },
     onSettled: () => setProvingId(null),
+  });
+
+  const fixPreviewMutation = useMutation({
+    mutationFn: (findingId: string) => generateBugFixPreview(activeJobId!, findingId),
+    onMutate: (findingId) => setGeneratingFixId(findingId),
+    onSuccess: (res) => {
+      setFixPreviewResults((prev) => ({ ...prev, [res.finding_id]: res }));
+    },
+    onSettled: () => setGeneratingFixId(null),
   });
 
   const bugFindings = (findingsQuery.data?.items ?? []).filter(
@@ -190,6 +202,9 @@ export const BugsPage: React.FC = () => {
               onProve={(id) => proveMutation.mutate(id)}
               proveResult={proofResults[finding.id]}
               isProving={provingId === finding.id}
+              onFixPreview={(id) => fixPreviewMutation.mutate(id)}
+              fixPreviewResult={fixPreviewResults[finding.id]}
+              isGeneratingFix={generatingFixId === finding.id}
               onStatusChange={(id, status) => statusMutation.mutate({ id, status })}
               onOpenExplorer={(repoId) => {
                 setSelectedRepoId(repoId);

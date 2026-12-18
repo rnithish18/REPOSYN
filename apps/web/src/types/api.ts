@@ -401,6 +401,18 @@ export interface ProofModeResponse {
   output: string;
 }
 
+export interface FixPreviewResponse {
+  finding_id: string;
+  patched_file_path: string;
+  patch_diff: string;
+  verification_status: "Verified" | "Unverified";
+  provider_used: string;
+  model_used: string;
+  container_isolated: boolean;
+  test_output: string;
+  error: string | null;
+}
+
 export interface BlastRadiusNode {
   id: string;
   label: string;
