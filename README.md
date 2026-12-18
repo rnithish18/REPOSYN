@@ -93,7 +93,7 @@ Copy-Item .env.example .env
 
 ### 2. Optional Infrastructure (PostgreSQL & Redis via Docker)
 ```powershell
-docker compose -f infrastructure/docker-compose.yml up -d
+docker compose --env-file .env -f infrastructure/docker-compose.yml up -d --wait postgres
 ```
 
 ### 3. Run the FastAPI Backend (Python 3.12)
@@ -101,7 +101,7 @@ docker compose -f infrastructure/docker-compose.yml up -d
 cd backend
 py -3.12 -m venv .venv
 .\.venv\Scripts\activate
-pip install -r requirements.txt
+pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
 alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 ```
@@ -132,9 +132,9 @@ Available VS Code commands:
 
 ### 6. Run All Automated Test Suites
 ```powershell
-# Backend (26 tests) + Ruff check
+# Backend (32 tests) + Ruff check
 cd backend
-.\.venv\Scripts\python.exe -m ruff check app tests --select F
+.\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m pytest -v
 
 # Web Frontend (5 tests + TypeScript + Vite build)
@@ -158,6 +158,34 @@ npm test
 4. Open **Explorer** to inspect Monaco source code, AST/Tree-sitter symbols, and the `@xyflow/react` dependency graph.
 5. Open **AI Agents** (or click **Analyze** on the Dashboard) to watch the five LangGraph agents run alongside Ruff, Bandit, and `detect-secrets`.
 6. Review results in **Bug Analysis**, **Security**, **Test Gen**, **Code Review**, **Repo Chat** (with file/line citations), and **Analytics & Reports** (JSON & Markdown export).
+
+---
+
+## Screenshots
+
+| Landing | Dashboard |
+|---|---|
+| ![Landing](docs/screenshots/landing.png) | ![Dashboard](docs/screenshots/dashboard.png) |
+
+| Repository Explorer | AI Agent Workspace |
+|---|---|
+| ![Explorer](docs/screenshots/explorer.png) | ![AI Agents](docs/screenshots/agents.png) |
+
+| Bug Analysis | Security Analysis |
+|---|---|
+| ![Bug Analysis](docs/screenshots/bugs.png) | ![Security Analysis](docs/screenshots/security.png) |
+
+| Repository Chatbot | Analytics & Reports |
+|---|---|
+| ![Repository Chatbot](docs/screenshots/chat.png) | ![Analytics](docs/screenshots/analytics.png) |
+
+---
+
+## Known Limitations
+
+- **Agent LLM Usage & Fallbacks:** All five agents (`repository_intelligence`, `bug_hunter`, `security_guardian`, `test_architect`, and `code_review`) plus the Repository Chatbot call `LLMProvider` when `GROQ_API_KEY` or local Ollama is configured; if neither is reachable, they fall back transparently to deterministic AST/static-scanner/retrieval outputs (`deterministic_only` / `retrieval_evidence_only`).
+- **Groq Free-Tier Rate Limits:** Full five-agent scans and back-to-back multi-turn chat queries are constrained by Groq's per-minute token (TPM) and request (RPM) quotas. REPOSYN serializes Groq calls and retries with `RateLimitError` backoff, but large repositories or rapid consecutive runs may still experience slower completion or fallback under heavy rate limiting.
+- **VS Code Extension GUI Verification:** Automated TypeScript compilation and unit tests (`apps/vscode-extension/npm test`, 4/4) run headlessly, while interactive Command Palette execution inside a VS Code Extension Development Host window was left for manual desktop verification.
 
 ---
 
