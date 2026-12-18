@@ -58,6 +58,8 @@ from app.schemas.analysis import (
     FixPreviewResponse,
     GenerateTestsRequest,
     ProofModeResponse,
+    PullRequestReviewRequest,
+    PullRequestReviewResponse,
     RepositoryHealthResponse,
     ScanComparisonResponse,
     StartAnalysisRequest,
@@ -73,6 +75,7 @@ from app.services.health_and_compare import (
     compute_repository_health_score,
 )
 from app.services.llm_provider import LLMProvider
+from app.services.pr_review import review_github_pull_request
 from app.services.proof_mode import run_proof_mode_for_finding
 from app.services.report_service import build_repository_report, render_report_markdown
 from app.services.test_validation import validate_generated_test_syntax
@@ -934,3 +937,26 @@ async def run_dependency_scan_for_job(
         notices=scan_result["notices"],
         vulnerabilities=vulns,
     )
+
+
+@router.post("/repositories/review-pr", response_model=PullRequestReviewResponse)
+async def review_pull_request(
+    payload: PullRequestReviewRequest,
+    user: User = Depends(get_current_user),
+) -> PullRequestReviewResponse:
+    """Fetch only a GitHub PR's changed files & diff (read-only) and analyze them with agents."""
+    from app.ingestion.github import GitHubIntegrationError
+
+    _ = user
+    try:
+        result = await review_github_pull_request(
+            payload.pr_url,
+            preferred_provider=payload.preferred_provider,
+            preferred_model=payload.preferred_model,
+        )
+    except GitHubIntegrationError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        ) from exc
+    return PullRequestReviewResponse(**result)

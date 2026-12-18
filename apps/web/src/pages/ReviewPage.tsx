@@ -1,17 +1,19 @@
 import React, { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { RefreshCw, Sparkles } from "lucide-react";
+import { GitPullRequest, RefreshCw, Sparkles } from "lucide-react";
 import { FindingCard } from "../components/FindingCard";
 import {
   extractApiError,
   fetchJobFindings,
   fetchRepositories,
   fetchRepositoryJobs,
+  reviewPullRequest,
   runJobCodeReview,
   updateFindingStatus,
 } from "../services/api";
 import { useAuthStore } from "../store/authStore";
+import type { PullRequestReviewResponse } from "../types/api";
 
 export const ReviewPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -19,6 +21,9 @@ export const ReviewPage: React.FC = () => {
   const { selectedRepoId, setSelectedRepoId, activeJobId, setActiveJobId } = useAuthStore();
   const [categoryFilter, setCategoryFilter] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [prUrl, setPrUrl] = useState("");
+  const [prResult, setPrResult] = useState<PullRequestReviewResponse | null>(null);
+  const [prError, setPrError] = useState<string | null>(null);
 
   const reposQuery = useQuery({ queryKey: ["repositories"], queryFn: fetchRepositories });
   const repos = reposQuery.data?.items ?? [];
@@ -65,6 +70,13 @@ export const ReviewPage: React.FC = () => {
     mutationFn: ({ id, status }: { id: string; status: string }) =>
       updateFindingStatus(id, status),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["review-findings", activeJobId] }),
+  });
+
+  const prMutation = useMutation({
+    mutationFn: (url: string) => reviewPullRequest(url),
+    onMutate: () => setPrError(null),
+    onSuccess: (res) => setPrResult(res),
+    onError: (err) => setPrError(extractApiError(err)),
   });
 
   const items = (reviewQuery.data?.items ?? []).filter(
@@ -127,6 +139,104 @@ export const ReviewPage: React.FC = () => {
           {errorMsg}
         </div>
       )}
+
+      {/* Read-only Pull Request Review */}
+      <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <GitPullRequest size={18} className="text-[#c7ff35]" />
+            <div>
+              <h2 className="font-display text-base font-semibold text-white">
+                Pull Request Review (Read-Only)
+              </h2>
+              <p className="text-xs text-[#aab2b9]">
+                Fetches only changed files and diff hunks from a GitHub PR URL and runs agents without commenting or writing to GitHub.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (prUrl.trim()) prMutation.mutate(prUrl.trim());
+          }}
+          className="flex flex-wrap items-center gap-2.5"
+        >
+          <input
+            type="url"
+            value={prUrl}
+            onChange={(e) => setPrUrl(e.target.value)}
+            placeholder="https://github.com/owner/repo/pull/123"
+            className="flex-1 min-w-[260px] px-3.5 py-2 rounded-lg bg-[#090b0d] border border-[#222933] text-xs text-white placeholder-[#6f7883]"
+          />
+          <button
+            type="submit"
+            disabled={!prUrl.trim() || prMutation.isPending}
+            className="px-4 py-2 rounded-lg bg-[#ff7a18] hover:bg-[#ff8c38] disabled:opacity-50 text-[#090b0d] text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <GitPullRequest size={14} />
+            <span>{prMutation.isPending ? "Analyzing PR Diff..." : "Review PR Changes"}</span>
+          </button>
+        </form>
+
+        {prError && (
+          <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-xs text-red-400">
+            {prError}
+          </div>
+        )}
+
+        {prResult && (
+          <div className="space-y-4 pt-2 border-t border-[#1b222c]">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div>
+                <span className="font-semibold text-white">
+                  #{prResult.pr_number}: {prResult.title}
+                </span>
+                <span className="ml-2 font-mono-code text-[#6f7883]">
+                  {prResult.base_ref} ← {prResult.head_ref} ({prResult.state})
+                </span>
+              </div>
+              <span className="font-mono-code text-[#c7ff35]">
+                {prResult.changed_files.length} changed file(s) · {prResult.findings.length} finding(s)
+              </span>
+            </div>
+
+            {prResult.findings.length === 0 ? (
+              <p className="text-xs text-[#aab2b9]">
+                No findings reported for the changed files in this PR.
+              </p>
+            ) : (
+              <div className="divide-y divide-[#222933] rounded-lg border border-[#222933] bg-[#090b0d]">
+                {prResult.findings.map((f, idx) => (
+                  <div key={`${f.file_path}-${f.line_start}-${idx}`} className="p-3.5 space-y-1.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="px-2 py-0.5 rounded bg-[#141a21] border border-[#222933] font-mono-code text-[11px] uppercase text-[#ff7a18]">
+                          {f.severity}
+                        </span>
+                        <span className="font-semibold text-white">{f.title}</span>
+                        {f.in_diff_hunk && (
+                          <span className="px-1.5 py-0.5 rounded bg-[#c7ff35]/10 border border-[#c7ff35]/40 text-[#c7ff35] font-mono-code text-[10px]">
+                            in diff hunk
+                          </span>
+                        )}
+                      </div>
+                      <span className="font-mono-code text-[#aab2b9]">
+                        {f.file_path}:{f.line_start ?? "?"}
+                      </span>
+                    </div>
+                    <p className="text-[#aab2b9]">{f.description}</p>
+                    {f.recommendation && (
+                      <p className="text-[11px] text-[#c7ff35]">Fix: {f.recommendation}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {!activeJobId ? (
         <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-8 text-center text-sm text-[#aab2b9]">

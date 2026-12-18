@@ -7,6 +7,7 @@ import io
 import re
 import zipfile
 from dataclasses import dataclass
+from typing import Any
 from urllib.parse import urlparse
 
 import httpx
@@ -102,6 +103,49 @@ def validate_branch_name(branch: str) -> str:
             "Invalid branch name specified.", status_code=400, code="INVALID_BRANCH"
         )
     return cleaned
+
+
+def parse_github_pr_url(pr_url: str) -> tuple[str, str, int]:
+    """Validate a GitHub Pull Request URL and return (owner, name, pr_number)."""
+    cleaned = pr_url.strip()
+    if not cleaned:
+        raise GitHubIntegrationError(
+            "Please enter a GitHub Pull Request URL.", status_code=400, code="INVALID_PR_URL"
+        )
+    parsed = urlparse(cleaned)
+    if parsed.scheme != "https":
+        raise GitHubIntegrationError(
+            "Only HTTPS GitHub Pull Request URLs are supported.",
+            status_code=400,
+            code="INVALID_PR_URL",
+        )
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise GitHubIntegrationError(
+            "Pull Request URL must not contain credentials, query strings, or fragments.",
+            status_code=400,
+            code="INVALID_PR_URL",
+        )
+    if (parsed.hostname or "").lower() not in ALLOWED_GITHUB_HOSTS:
+        raise GitHubIntegrationError(
+            "Only github.com Pull Request URLs are supported.",
+            status_code=400,
+            code="UNSUPPORTED_GIT_HOST",
+        )
+    segments = [seg for seg in parsed.path.strip("/").split("/") if seg]
+    if len(segments) < 4 or segments[2] != "pull" or not segments[3].isdigit():
+        raise GitHubIntegrationError(
+            "Pull Request URL must follow https://github.com/<owner>/<repo>/pull/<number>.",
+            status_code=400,
+            code="INVALID_PR_URL",
+        )
+    owner, repo_name, pr_num = segments[0], segments[1], int(segments[3])
+    if not OWNER_REPO_RE.match(owner) or not OWNER_REPO_RE.match(repo_name) or pr_num <= 0:
+        raise GitHubIntegrationError(
+            "Invalid owner, repository, or pull request number.",
+            status_code=400,
+            code="INVALID_PR_URL",
+        )
+    return owner, repo_name, pr_num
 
 
 @dataclass
@@ -337,3 +381,92 @@ class GitHubClient:
             return extracted
         except (zipfile.BadZipFile, OSError, ValueError):
             return None
+
+    async def fetch_file_content(
+        self, owner: str, name: str, file_path: str, ref: str = "main"
+    ) -> str | None:
+        """Fetch a single file's UTF-8 content at ref (read-only)."""
+        clean_path = file_path.replace("\\", "/").lstrip("/")
+        if not clean_path or ".." in clean_path.split("/"):
+            return None
+        resp = await self._request(
+            "GET",
+            f"/repos/{owner}/{name}/contents/{clean_path}",
+            params={"ref": ref},
+        )
+        data = resp.json()
+        if not isinstance(data, dict) or data.get("type") != "file":
+            return None
+        encoding = data.get("encoding")
+        content = data.get("content") or ""
+        if encoding == "base64":
+            raw_bytes = base64.b64decode(content.encode("ascii"), validate=False)
+            if b"\x00" in raw_bytes:
+                return None
+            try:
+                return raw_bytes.decode("utf-8")
+            except UnicodeDecodeError:
+                return None
+        return content if "\x00" not in content else None
+
+    async def fetch_pull_request_review_data(
+        self, owner: str, name: str, pr_number: int, max_files: int = 25
+    ) -> dict[str, Any]:
+        """Fetch PR metadata, changed files, diffs, and head file contents (strictly read-only)."""
+        pr_resp = await self._request("GET", f"/repos/{owner}/{name}/pulls/{pr_number}")
+        pr_json = pr_resp.json()
+        head_sha = ((pr_json.get("head") or {}).get("sha") or "").strip()
+        base_ref = ((pr_json.get("base") or {}).get("ref") or "main").strip()
+        head_ref = ((pr_json.get("head") or {}).get("ref") or "").strip()
+
+        files_resp = await self._request(
+            "GET",
+            f"/repos/{owner}/{name}/pulls/{pr_number}/files",
+            params={"per_page": min(max_files, 100)},
+        )
+        raw_files = files_resp.json()
+        if not isinstance(raw_files, list):
+            raw_files = []
+
+        changed_files: list[dict[str, Any]] = []
+        for entry in raw_files[:max_files]:
+            if not isinstance(entry, dict):
+                continue
+            filename = str(entry.get("filename") or "").strip()
+            if not filename:
+                continue
+            file_status = str(entry.get("status") or "modified")
+            patch = str(entry.get("patch") or "")
+            content_text: str | None = None
+            if file_status != "removed" and head_sha:
+                try:
+                    content_text = await self.fetch_file_content(
+                        owner, name, filename, ref=head_sha
+                    )
+                except GitHubIntegrationError:
+                    content_text = None
+
+            changed_files.append(
+                {
+                    "file_path": filename,
+                    "status": file_status,
+                    "additions": int(entry.get("additions") or 0),
+                    "deletions": int(entry.get("deletions") or 0),
+                    "changes": int(entry.get("changes") or 0),
+                    "patch": patch,
+                    "content_text": content_text,
+                }
+            )
+
+        return {
+            "owner": owner,
+            "name": name,
+            "pr_number": pr_number,
+            "title": str(pr_json.get("title") or f"PR #{pr_number}"),
+            "html_url": str(pr_json.get("html_url") or f"https://github.com/{owner}/{name}/pull/{pr_number}"),
+            "state": str(pr_json.get("state") or "open"),
+            "base_ref": base_ref,
+            "head_ref": head_ref,
+            "head_sha": head_sha,
+            "changed_files": changed_files,
+        }

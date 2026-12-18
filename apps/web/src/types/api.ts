@@ -535,3 +535,43 @@ export interface DependencyScanResponse {
   notices: string[];
   vulnerabilities: DependencyVulnerabilityItem[];
 }
+
+export interface PullRequestChangedFile {
+  file_path: string;
+  status: string;
+  additions: number;
+  deletions: number;
+  patch_preview: string;
+}
+
+export interface PullRequestFindingOut {
+  agent: string;
+  type: string;
+  category: string;
+  severity: string;
+  title: string;
+  description: string;
+  file_path: string;
+  line_start: number | null;
+  line_end: number | null;
+  in_diff_hunk: boolean;
+  evidence: string;
+  recommendation: string;
+  scanner_source: string;
+  rule_id: string | null;
+}
+
+export interface PullRequestReviewResponse {
+  owner: string;
+  name: string;
+  pr_number: number;
+  title: string;
+  html_url: string;
+  state: string;
+  base_ref: string;
+  head_ref: string;
+  head_sha: string;
+  changed_files: PullRequestChangedFile[];
+  agent_summaries: Array<Record<string, unknown>>;
+  findings: PullRequestFindingOut[];
+}

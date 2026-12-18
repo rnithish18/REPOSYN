@@ -15,6 +15,7 @@ import type {
   HealthResponse,
   ProofModeResponse,
   ProviderSettingsResponse,
+  PullRequestReviewResponse,
   RepoFileContentResponse,
   RepoFileSummary,
   Repository,
@@ -392,6 +393,15 @@ export const compareRepositoryScans = async (
 
 export const runDependencyScan = async (jobId: string): Promise<DependencyScanResponse> => {
   const response = await api.post<DependencyScanResponse>(`/analysis/${jobId}/dependency-scan`);
+  return response.data;
+};
+
+export const reviewPullRequest = async (
+  prUrl: string
+): Promise<PullRequestReviewResponse> => {
+  const response = await api.post<PullRequestReviewResponse>("/repositories/review-pr", {
+    pr_url: prUrl,
+  });
   return response.data;
 };
 

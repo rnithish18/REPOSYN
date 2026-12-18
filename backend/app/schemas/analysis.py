@@ -308,3 +308,49 @@ class DependencyScanResponse(BaseModel):
     notices: list[str]
     vulnerabilities: list[DependencyVulnerabilityItem]
 
+
+class PullRequestReviewRequest(BaseModel):
+    pr_url: str = Field(min_length=10, max_length=500)
+    preferred_provider: str = Field(default="auto", pattern="^(auto|groq|ollama)$")
+    preferred_model: str | None = Field(default=None, max_length=120)
+
+
+class PullRequestChangedFile(BaseModel):
+    file_path: str
+    status: str
+    additions: int
+    deletions: int
+    patch_preview: str
+
+
+class PullRequestFindingOut(BaseModel):
+    agent: str
+    type: str
+    category: str
+    severity: str
+    title: str
+    description: str
+    file_path: str
+    line_start: int | None = None
+    line_end: int | None = None
+    in_diff_hunk: bool
+    evidence: str
+    recommendation: str
+    scanner_source: str
+    rule_id: str | None = None
+
+
+class PullRequestReviewResponse(BaseModel):
+    owner: str
+    name: str
+    pr_number: int
+    title: str
+    html_url: str
+    state: str
+    base_ref: str
+    head_ref: str
+    head_sha: str
+    changed_files: list[PullRequestChangedFile]
+    agent_summaries: list[dict[str, Any]]
+    findings: list[PullRequestFindingOut]
+
