@@ -5,16 +5,21 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  Line,
+  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { BarChart3, Download, FileJson, FileText } from "lucide-react";
+import { Activity, BarChart3, Download, FileJson, FileText, GitCompare } from "lucide-react";
 import {
+  compareRepositoryScans,
   fetchAnalyticsSummary,
   fetchRepositories,
   fetchRepositoryArchitecture,
+  fetchRepositoryHealthScore,
+  fetchRepositoryJobs,
   fetchRepositoryReport,
 } from "../services/api";
 import { useAuthStore } from "../store/authStore";
@@ -30,6 +35,9 @@ const SEVERITY_COLORS: Record<string, string> = {
 export const AnalyticsPage: React.FC = () => {
   const { selectedRepoId, setSelectedRepoId } = useAuthStore();
   const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [baseJobId, setBaseJobId] = useState("");
+  const [targetJobId, setTargetJobId] = useState("");
+  const [compareTab, setCompareTab] = useState<"new" | "resolved" | "unchanged">("new");
 
   const analyticsQuery = useQuery({
     queryKey: ["analytics-summary"],
@@ -53,6 +61,39 @@ export const AnalyticsPage: React.FC = () => {
     queryKey: ["repo-architecture", activeRepo?.id],
     queryFn: () => fetchRepositoryArchitecture(activeRepo!.id),
     enabled: Boolean(activeRepo?.id),
+  });
+
+  const healthQuery = useQuery({
+    queryKey: ["repo-health-score", activeRepo?.id],
+    queryFn: () => fetchRepositoryHealthScore(activeRepo!.id),
+    enabled: Boolean(activeRepo?.id),
+  });
+
+  const repoJobsQuery = useQuery({
+    queryKey: ["repo-jobs", activeRepo?.id],
+    queryFn: () => fetchRepositoryJobs(activeRepo!.id),
+    enabled: Boolean(activeRepo?.id),
+  });
+  const repoJobs = repoJobsQuery.data?.items ?? [];
+
+  useEffect(() => {
+    if (repoJobs.length >= 2) {
+      setTargetJobId((prev) =>
+        prev && repoJobs.some((j) => j.id === prev) ? prev : repoJobs[0].id
+      );
+      setBaseJobId((prev) =>
+        prev && repoJobs.some((j) => j.id === prev) ? prev : repoJobs[1].id
+      );
+    } else {
+      setBaseJobId("");
+      setTargetJobId("");
+    }
+  }, [repoJobs]);
+
+  const compareQuery = useQuery({
+    queryKey: ["repo-compare", activeRepo?.id, baseJobId, targetJobId],
+    queryFn: () => compareRepositoryScans(activeRepo!.id, baseJobId, targetJobId),
+    enabled: Boolean(activeRepo?.id && baseJobId && targetJobId && baseJobId !== targetJobId),
   });
 
   const handleDownloadReport = async (format: "json" | "markdown") => {
@@ -139,6 +180,248 @@ export const AnalyticsPage: React.FC = () => {
         <div className="p-3 rounded-lg bg-[#11161c] border border-[#222933] text-xs text-[#c7ff35] inline-flex items-center gap-2">
           <Download size={14} />
           <span>{exportStatus}</span>
+        </div>
+      )}
+
+      {/* Repository Health Score & Trend */}
+      {activeRepo && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Activity size={16} className="text-[#c7ff35]" />
+                <h2 className="font-display text-sm font-semibold text-white">
+                  Repository Health Score
+                </h2>
+              </div>
+              {healthQuery.data?.current_score !== null &&
+                healthQuery.data?.current_score !== undefined && (
+                  <span className="font-display text-2xl font-bold text-[#c7ff35]">
+                    {healthQuery.data.current_score}
+                    <span className="text-xs text-[#6f7883] font-normal"> / 100</span>
+                  </span>
+                )}
+            </div>
+
+            {healthQuery.isLoading ? (
+              <p className="text-xs text-[#aab2b9]">Computing health score from stored data...</p>
+            ) : !healthQuery.data || healthQuery.data.scan_count === 0 ? (
+              <p className="text-xs text-[#6f7883]">
+                No completed scans stored yet for this repository.
+              </p>
+            ) : (
+              <>
+                {healthQuery.data.breakdown && (
+                  <div className="grid grid-cols-3 gap-2 text-xs">
+                    <div className="p-2.5 rounded-lg bg-[#090b0d] border border-[#222933]">
+                      <div className="text-[10px] text-[#6f7883]">Severity Penalty</div>
+                      <div className="font-mono-code text-[#ff7a18] font-semibold">
+                        -{healthQuery.data.breakdown.severity_penalty}
+                      </div>
+                      <div className="text-[10px] text-[#aab2b9]">
+                        {healthQuery.data.breakdown.open_findings} open
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-[#090b0d] border border-[#222933]">
+                      <div className="text-[10px] text-[#6f7883]">Complexity</div>
+                      <div className="font-mono-code text-amber-300 font-semibold">
+                        -{healthQuery.data.breakdown.complexity_penalty}
+                      </div>
+                      <div className="text-[10px] text-[#aab2b9]">
+                        {healthQuery.data.breakdown.complex_functions} complex fn
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-[#090b0d] border border-[#222933]">
+                      <div className="text-[10px] text-[#6f7883]">Test Gap</div>
+                      <div className="font-mono-code text-white font-semibold">
+                        -{healthQuery.data.breakdown.coverage_gap_penalty}
+                      </div>
+                      <div className="text-[10px] text-[#aab2b9]">
+                        {healthQuery.data.breakdown.test_suggestions}/
+                        {healthQuery.data.breakdown.total_functions} fn
+                      </div>
+                    </div>
+                  </div>
+                )}
+                <div className="p-2.5 rounded-lg bg-[#090b0d] border border-[#1d242d] text-[11px] font-mono-code text-[#aab2b9]">
+                  <span className="text-[#c7ff35]">Formula: </span>
+                  {healthQuery.data.formula}
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="lg:col-span-2 rounded-xl bg-[#0f1318] border border-[#222933] p-5">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-display text-sm font-semibold text-white">
+                Health Score Trend Across Stored Scans
+              </h2>
+              <span className="text-[11px] font-mono-code text-[#6f7883]">
+                {healthQuery.data?.scan_count ?? 0} scan(s)
+              </span>
+            </div>
+            {!healthQuery.data || healthQuery.data.trend.length === 0 ? (
+              <div className="h-52 flex items-center justify-center text-xs text-[#6f7883]">
+                Run at least one analysis scan to record health history.
+              </div>
+            ) : healthQuery.data.trend.length === 1 ? (
+              <div className="h-52 flex flex-col items-center justify-center text-center gap-2 px-4">
+                <span className="font-display text-3xl font-bold text-[#c7ff35]">
+                  {healthQuery.data.trend[0].score} / 100
+                </span>
+                <p className="text-xs text-[#aab2b9]">
+                  1 stored scan ({new Date(healthQuery.data.trend[0].created_at).toLocaleString()}).
+                  Run a second scan to plot a multi-scan trend line (no synthetic placeholders).
+                </p>
+              </div>
+            ) : (
+              <div className="h-52">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart
+                    data={healthQuery.data.trend.map((pt, idx) => ({
+                      label: `Scan ${idx + 1}`,
+                      score: pt.score,
+                      open_findings: pt.open_findings,
+                    }))}
+                  >
+                    <CartesianGrid stroke="#1d242e" strokeDasharray="3 3" />
+                    <XAxis dataKey="label" stroke="#aab2b9" fontSize={11} />
+                    <YAxis domain={[0, 100]} stroke="#aab2b9" fontSize={11} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#090b0d",
+                        borderColor: "#222933",
+                        color: "#f4f6f7",
+                        fontSize: "12px",
+                      }}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="score"
+                      stroke="#c7ff35"
+                      strokeWidth={2}
+                      dot={{ r: 4, fill: "#ff7a18" }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Scan Comparison */}
+      {activeRepo && (
+        <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <GitCompare size={17} className="text-[#ff7a18]" />
+              <h2 className="font-display text-base font-semibold text-white">
+                Scan Comparison
+              </h2>
+            </div>
+
+            {repoJobs.length >= 2 && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <select
+                  value={baseJobId}
+                  onChange={(e) => setBaseJobId(e.target.value)}
+                  className="px-3 py-1.5 rounded-lg bg-[#090b0d] border border-[#222933] text-white"
+                >
+                  {repoJobs.map((j) => (
+                    <option key={j.id} value={j.id}>
+                      Base: {new Date(j.created_at).toLocaleString()} ({j.status})
+                    </option>
+                  ))}
+                </select>
+                <span className="text-[#6f7883]">vs</span>
+                <select
+                  value={targetJobId}
+                  onChange={(e) => setTargetJobId(e.target.value)}
+                  className="px-3 py-1.5 rounded-lg bg-[#090b0d] border border-[#222933] text-white"
+                >
+                  {repoJobs.map((j) => (
+                    <option key={j.id} value={j.id}>
+                      Target: {new Date(j.created_at).toLocaleString()} ({j.status})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          {repoJobs.length < 2 ? (
+            <p className="text-xs text-[#6f7883]">
+              Only {repoJobs.length} scan stored for {activeRepo.owner}/{activeRepo.name}. Run a
+              second scan to compare new, resolved, and unchanged findings.
+            </p>
+          ) : baseJobId === targetJobId ? (
+            <p className="text-xs text-amber-300">Select two different scans to compare.</p>
+          ) : compareQuery.isLoading ? (
+            <p className="text-xs text-[#aab2b9]">Comparing stored scan findings...</p>
+          ) : compareQuery.data ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {(
+                  [
+                    ["new", `New (${compareQuery.data.new_count})`, "text-[#ff7a18]"],
+                    ["resolved", `Resolved (${compareQuery.data.resolved_count})`, "text-[#c7ff35]"],
+                    ["unchanged", `Unchanged (${compareQuery.data.unchanged_count})`, "text-[#aab2b9]"],
+                  ] as const
+                ).map(([key, label, color]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setCompareTab(key)}
+                    className={`px-3 py-1.5 rounded-lg border font-mono-code ${
+                      compareTab === key
+                        ? "bg-[#141a21] border-[#ff7a18]/60 " + color
+                        : "bg-[#090b0d] border-[#222933] text-[#6f7883]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {(() => {
+                const items =
+                  compareTab === "new"
+                    ? compareQuery.data.new_findings
+                    : compareTab === "resolved"
+                    ? compareQuery.data.resolved_findings
+                    : compareQuery.data.unchanged_findings;
+                if (items.length === 0) {
+                  return (
+                    <p className="text-xs text-[#6f7883]">
+                      No {compareTab} findings between these two scans.
+                    </p>
+                  );
+                }
+                return (
+                  <div className="divide-y divide-[#222933] rounded-lg border border-[#222933] bg-[#090b0d]">
+                    {items.slice(0, 25).map((item) => (
+                      <div
+                        key={item.id}
+                        className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <div>
+                          <span className="font-semibold text-white">{item.title}</span>
+                          <span className="ml-2 font-mono-code text-[#6f7883]">
+                            {item.file_path}
+                            {item.line_start ? `:${item.line_start}` : ""}
+                          </span>
+                        </div>
+                        <span className="font-mono-code text-[11px] text-[#c7ff35]">
+                          {item.severity} · {item.scanner_source}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+          ) : null}
         </div>
       )}
 

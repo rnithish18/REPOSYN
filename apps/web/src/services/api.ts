@@ -17,7 +17,9 @@ import type {
   RepoFileContentResponse,
   RepoFileSummary,
   Repository,
+  RepositoryHealthResponse,
   RepositoryListResponse,
+  ScanComparisonResponse,
   SymbolSearchEntry,
   TestSuggestionItem,
   TokenResponse,
@@ -359,6 +361,29 @@ export const fetchBlastRadius = async (
       file_path: filePath,
       symbol_name: symbolName || undefined,
       max_depth: maxDepth,
+    },
+  });
+  return response.data;
+};
+
+export const fetchRepositoryHealthScore = async (
+  repoId: string
+): Promise<RepositoryHealthResponse> => {
+  const response = await api.get<RepositoryHealthResponse>(
+    `/repositories/${repoId}/health-score`
+  );
+  return response.data;
+};
+
+export const compareRepositoryScans = async (
+  repoId: string,
+  baseJobId: string,
+  targetJobId: string
+): Promise<ScanComparisonResponse> => {
+  const response = await api.get<ScanComparisonResponse>(`/repositories/${repoId}/compare`, {
+    params: {
+      base_job_id: baseJobId,
+      target_job_id: targetJobId,
     },
   });
   return response.data;

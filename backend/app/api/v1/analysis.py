@@ -55,6 +55,8 @@ from app.schemas.analysis import (
     FixPreviewResponse,
     GenerateTestsRequest,
     ProofModeResponse,
+    RepositoryHealthResponse,
+    ScanComparisonResponse,
     StartAnalysisRequest,
     StartAnalysisResponse,
     TestSuggestionListResponse,
@@ -62,6 +64,10 @@ from app.schemas.analysis import (
     UpdateFindingStatusRequest,
 )
 from app.services.fix_preview import generate_and_verify_fix_preview
+from app.services.health_and_compare import (
+    compare_analysis_jobs,
+    compute_repository_health_score,
+)
 from app.services.llm_provider import LLMProvider
 from app.services.proof_mode import run_proof_mode_for_finding
 from app.services.report_service import build_repository_report, render_report_markdown
@@ -781,3 +787,46 @@ def get_analytics_summary(
         category_breakdown=cat_breakdown,
         recent_jobs=recent_jobs,
     )
+
+
+@router.get("/repositories/{repo_id}/compare", response_model=ScanComparisonResponse)
+def compare_repository_scans(
+    base_job_id: str = Query(..., description="Baseline analysis job ID"),
+    target_job_id: str = Query(..., description="Target analysis job ID"),
+    repo: Repository = Depends(get_owned_repository),
+    db: Session = Depends(get_db),
+) -> ScanComparisonResponse:
+    """Compare findings between two analysis jobs of the same repository."""
+    if base_job_id == target_job_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "SAME_JOB_COMPARISON",
+                "message": "Select two different analysis jobs to compare.",
+            },
+        )
+    base_job = db.get(AnalysisJob, base_job_id)
+    target_job = db.get(AnalysisJob, target_job_id)
+    if (
+        base_job is None
+        or target_job is None
+        or base_job.repo_id != repo.id
+        or target_job.repo_id != repo.id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "JOB_NOT_FOUND",
+                "message": "Both analysis jobs must belong to this repository.",
+            },
+        )
+    return ScanComparisonResponse(**compare_analysis_jobs(base_job, target_job, db))
+
+
+@router.get("/repositories/{repo_id}/health-score", response_model=RepositoryHealthResponse)
+def get_repository_health_score(
+    repo: Repository = Depends(get_owned_repository),
+    db: Session = Depends(get_db),
+) -> RepositoryHealthResponse:
+    """Compute repository health score and scan-by-scan trend from stored data."""
+    return RepositoryHealthResponse(**compute_repository_health_score(repo, db))

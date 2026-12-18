@@ -457,3 +457,61 @@ export interface BlastRadiusResponse {
     risk_level: "low" | "medium" | "high" | string;
   };
 }
+
+export interface ScanComparisonFinding {
+  id: string;
+  type: string;
+  severity: string;
+  title: string;
+  file_path: string;
+  line_start: number | null;
+  scanner_source: string;
+  rule_id: string | null;
+  status: string;
+}
+
+export interface ScanComparisonResponse {
+  repository_id: string;
+  base_job_id: string;
+  target_job_id: string;
+  base_created_at: string;
+  target_created_at: string;
+  base_total: number;
+  target_total: number;
+  new_count: number;
+  resolved_count: number;
+  unchanged_count: number;
+  new_findings: ScanComparisonFinding[];
+  resolved_findings: ScanComparisonFinding[];
+  unchanged_findings: ScanComparisonFinding[];
+}
+
+export interface HealthScoreBreakdown {
+  severity_penalty: number;
+  complexity_penalty: number;
+  coverage_gap_penalty: number;
+  open_findings: number;
+  complex_functions: number;
+  total_functions: number;
+  test_suggestions: number;
+}
+
+export interface HealthTrendPoint {
+  job_id: string;
+  created_at: string;
+  status: string;
+  score: number;
+  open_findings: number;
+  severity_penalty: number;
+  complexity_penalty: number;
+  coverage_gap_penalty: number;
+}
+
+export interface RepositoryHealthResponse {
+  repository_id: string;
+  scan_count: number;
+  current_score: number | null;
+  formula: string;
+  breakdown: HealthScoreBreakdown | null;
+  trend: HealthTrendPoint[];
+}

@@ -230,3 +230,61 @@ class FixPreviewResponse(BaseModel):
     test_output: str
     error: str | None = None
 
+
+class ScanComparisonFinding(BaseModel):
+    id: str
+    type: str
+    severity: str
+    title: str
+    file_path: str
+    line_start: int | None = None
+    scanner_source: str
+    rule_id: str | None = None
+    status: str
+
+
+class ScanComparisonResponse(BaseModel):
+    repository_id: str
+    base_job_id: str
+    target_job_id: str
+    base_created_at: datetime
+    target_created_at: datetime
+    base_total: int
+    target_total: int
+    new_count: int
+    resolved_count: int
+    unchanged_count: int
+    new_findings: list[ScanComparisonFinding]
+    resolved_findings: list[ScanComparisonFinding]
+    unchanged_findings: list[ScanComparisonFinding]
+
+
+class HealthScoreBreakdown(BaseModel):
+    severity_penalty: float
+    complexity_penalty: float
+    coverage_gap_penalty: float
+    open_findings: int
+    complex_functions: int
+    total_functions: int
+    test_suggestions: int
+
+
+class HealthTrendPoint(BaseModel):
+    job_id: str
+    created_at: datetime
+    status: str
+    score: float
+    open_findings: int
+    severity_penalty: float
+    complexity_penalty: float
+    coverage_gap_penalty: float
+
+
+class RepositoryHealthResponse(BaseModel):
+    repository_id: str
+    scan_count: int
+    current_score: float | None = None
+    formula: str
+    breakdown: HealthScoreBreakdown | None = None
+    trend: list[HealthTrendPoint]
+
