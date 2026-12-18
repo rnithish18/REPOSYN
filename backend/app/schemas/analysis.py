@@ -288,3 +288,23 @@ class RepositoryHealthResponse(BaseModel):
     breakdown: HealthScoreBreakdown | None = None
     trend: list[HealthTrendPoint]
 
+
+class DependencyVulnerabilityItem(BaseModel):
+    package: str
+    version: str
+    advisory_id: str
+    fixed_version: str
+    severity: str
+    file_path: str
+    scanner_source: str
+
+
+class DependencyScanResponse(BaseModel):
+    job_id: str
+    pip_audit_status: str
+    npm_audit_status: str
+    container_isolated: bool
+    findings_added: int
+    notices: list[str]
+    vulnerabilities: list[DependencyVulnerabilityItem]
+

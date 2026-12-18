@@ -515,3 +515,23 @@ export interface RepositoryHealthResponse {
   breakdown: HealthScoreBreakdown | null;
   trend: HealthTrendPoint[];
 }
+
+export interface DependencyVulnerabilityItem {
+  package: string;
+  version: string;
+  advisory_id: string;
+  fixed_version: string;
+  severity: string;
+  file_path: string;
+  scanner_source: string;
+}
+
+export interface DependencyScanResponse {
+  job_id: string;
+  pip_audit_status: string;
+  npm_audit_status: string;
+  container_isolated: boolean;
+  findings_added: number;
+  notices: string[];
+  vulnerabilities: DependencyVulnerabilityItem[];
+}

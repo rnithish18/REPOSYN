@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from fastapi import (
@@ -49,6 +50,8 @@ from app.schemas.analysis import (
     AnalyticsSummaryResponse,
     ArchitectureResponse,
     CodeReviewResponse,
+    DependencyScanResponse,
+    DependencyVulnerabilityItem,
     EvidenceTrailResponse,
     FindingListResponse,
     FindingOut,
@@ -63,6 +66,7 @@ from app.schemas.analysis import (
     TestSuggestionOut,
     UpdateFindingStatusRequest,
 )
+from app.services.dependency_audit import run_dependency_vulnerability_scan
 from app.services.fix_preview import generate_and_verify_fix_preview
 from app.services.health_and_compare import (
     compare_analysis_jobs,
@@ -830,3 +834,103 @@ def get_repository_health_score(
 ) -> RepositoryHealthResponse:
     """Compute repository health score and scan-by-scan trend from stored data."""
     return RepositoryHealthResponse(**compute_repository_health_score(repo, db))
+
+
+@router.post("/analysis/{job_id}/dependency-scan", response_model=DependencyScanResponse)
+async def run_dependency_scan_for_job(
+    job_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> DependencyScanResponse:
+    """Run pip-audit and npm audit in the Docker sandbox and store results as security findings."""
+    job = _get_owned_job(job_id, user, db)
+    repo_files = list(
+        db.scalars(select(RepoFile).where(RepoFile.repo_id == job.repo_id)).all()
+    )
+    file_dicts: list[dict[str, Any]] = [
+        {"file_path": rf.file_path, "content_text": rf.content_text} for rf in repo_files
+    ]
+
+    # If package.json is indexed but package-lock.json was skipped by file_filter, try fetching it read-only
+    repo = db.get(Repository, job.repo_id)
+    has_pkg_json = [f["file_path"] for f in file_dicts if f["file_path"].endswith("package.json")]
+    has_lock = {f["file_path"] for f in file_dicts if f["file_path"].endswith("package-lock.json")}
+    if repo and has_pkg_json and repo.repo_url.startswith("https://github.com/"):
+        from app.ingestion.github_client import GitHubClient
+
+        gh = GitHubClient()
+        for pkg_path in has_pkg_json:
+            lock_path = pkg_path[: -len("package.json")] + "package-lock.json"
+            if lock_path not in has_lock:
+                try:
+                    content = await gh.fetch_file_content(
+                        repo.owner, repo.name, lock_path, ref=repo.branch
+                    )
+                    if content:
+                        file_dicts.append({"file_path": lock_path, "content_text": content})
+                        has_lock.add(lock_path)
+                except (OSError, ValueError, RuntimeError):
+                    # Missing or inaccessible package-lock.json is reported by dependency scan notices
+                    continue
+
+    scan_result = await asyncio.to_thread(run_dependency_vulnerability_scan, file_dicts)
+
+    existing_keys = {
+        (f.file_path, f.scanner_source, f.rule_id, f.title)
+        for f in db.scalars(
+            select(Finding).where(Finding.job_id == job.id, Finding.type == "security")
+        ).all()
+    }
+
+    findings_added = 0
+    for item in scan_result["findings"]:
+        key = (item["file_path"], item["scanner_source"], item["rule_id"], item["title"])
+        if key not in existing_keys:
+            db.add(
+                Finding(
+                    job_id=job.id,
+                    repo_id=job.repo_id,
+                    agent_name="security_guardian",
+                    type="security",
+                    category="vulnerable_dependency",
+                    severity=item["severity"],
+                    title=item["title"],
+                    description=item["description"],
+                    file_path=item["file_path"],
+                    line_start=1,
+                    line_end=1,
+                    evidence=item["evidence"],
+                    recommendation=item["recommendation"],
+                    scanner_source=item["scanner_source"],
+                    rule_id=item["rule_id"],
+                    confidence=0.95,
+                    status="needs_review",
+                )
+            )
+            existing_keys.add(key)
+            findings_added += 1
+
+    if findings_added > 0:
+        db.commit()
+
+    vulns = [
+        DependencyVulnerabilityItem(
+            package=v["package"],
+            version=v["version"],
+            advisory_id=v["advisory_id"],
+            fixed_version=v["fixed_version"],
+            severity=v["severity"],
+            file_path=v["file_path"],
+            scanner_source=v["scanner_source"],
+        )
+        for v in scan_result["findings"]
+    ]
+    return DependencyScanResponse(
+        job_id=job.id,
+        pip_audit_status=scan_result["pip_audit_status"],
+        npm_audit_status=scan_result["npm_audit_status"],
+        container_isolated=scan_result["container_isolated"],
+        findings_added=findings_added,
+        notices=scan_result["notices"],
+        vulnerabilities=vulns,
+    )

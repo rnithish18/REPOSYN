@@ -8,6 +8,7 @@ import type {
   ChatMessageItem,
   CodeReviewResponse,
   DependencyGraphResponse,
+  DependencyScanResponse,
   EvidenceTrailResponse,
   FindingItem,
   FixPreviewResponse,
@@ -386,6 +387,11 @@ export const compareRepositoryScans = async (
       target_job_id: targetJobId,
     },
   });
+  return response.data;
+};
+
+export const runDependencyScan = async (jobId: string): Promise<DependencyScanResponse> => {
+  const response = await api.post<DependencyScanResponse>(`/analysis/${jobId}/dependency-scan`);
   return response.data;
 };
 
