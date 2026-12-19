@@ -113,6 +113,8 @@ async def test_fix_preview_verified_vs_unverified_in_sandbox(monkeypatch):
     assert res_verified["verification_status"] == "Verified"
     assert res_verified["container_isolated"] is True
     assert res_verified["provider_used"] == "groq"
+    assert "return sum(items) / len(items)" in res_verified["before_code"]
+    assert "if not items:" in res_verified["after_code"]
     assert repo_file.content_text == original_code
 
     monkeypatch.setattr(

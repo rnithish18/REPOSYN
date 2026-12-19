@@ -155,12 +155,16 @@ def _run_patched_proof_in_docker(
     timeout_seconds: int,
 ) -> dict[str, Any]:
     """Run the Proof Mode reproducing test on a patched temp copy inside Docker."""
+    before_code = redact_secrets(target_file.content_text)
+    after_code = redact_secrets(patched_content)
     docker_ok, docker_detail = _is_docker_ready()
     if not docker_ok:
         return {
             "finding_id": finding.id,
             "patched_file_path": finding.file_path,
             "patch_diff": redact_secrets(patch_diff),
+            "before_code": before_code,
+            "after_code": after_code,
             "verification_status": "Unverified",
             "provider_used": provider_used,
             "model_used": model_used,
@@ -206,6 +210,8 @@ def _run_patched_proof_in_docker(
                 "finding_id": finding.id,
                 "patched_file_path": finding.file_path,
                 "patch_diff": redact_secrets(patch_diff),
+                "before_code": before_code,
+                "after_code": after_code,
                 "verification_status": "Unverified",
                 "provider_used": provider_used,
                 "model_used": model_used,
@@ -218,6 +224,8 @@ def _run_patched_proof_in_docker(
                 "finding_id": finding.id,
                 "patched_file_path": finding.file_path,
                 "patch_diff": redact_secrets(patch_diff),
+                "before_code": before_code,
+                "after_code": after_code,
                 "verification_status": "Unverified",
                 "provider_used": provider_used,
                 "model_used": model_used,
@@ -232,6 +240,8 @@ def _run_patched_proof_in_docker(
         "finding_id": finding.id,
         "patched_file_path": finding.file_path,
         "patch_diff": redact_secrets(patch_diff),
+        "before_code": before_code,
+        "after_code": after_code,
         "verification_status": "Verified" if verified else "Unverified",
         "provider_used": provider_used,
         "model_used": model_used,

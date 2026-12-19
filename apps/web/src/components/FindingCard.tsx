@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Copy,
+  Download,
   FileCode2,
   FlaskConical,
   Info,
@@ -83,6 +84,7 @@ export const FindingCard: React.FC<FindingCardProps> = ({
 }) => {
   const [showExcerpt, setShowExcerpt] = useState(false);
   const [copiedPatch, setCopiedPatch] = useState(false);
+  const [fixViewTab, setFixViewTab] = useState<"diff" | "before_after">("diff");
   const loc = finding.line_start
     ? finding.line_end && finding.line_end !== finding.line_start
       ? `${finding.file_path}:${finding.line_start}-${finding.line_end}`
@@ -261,18 +263,38 @@ export const FindingCard: React.FC<FindingCardProps> = ({
               </span>
             </div>
             {fixPreviewResult.patch_diff && (
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(fixPreviewResult.patch_diff);
-                  setCopiedPatch(true);
-                  setTimeout(() => setCopiedPatch(false), 1800);
-                }}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#141a21] border border-[#222933] hover:border-[#ff7a18]/50 text-[#f4f6f7] hover:text-[#ff7a18] font-mono-code text-[11px]"
-              >
-                <Copy size={11} />
-                <span>{copiedPatch ? "Copied" : "Copy patch"}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(fixPreviewResult.patch_diff);
+                    setCopiedPatch(true);
+                    setTimeout(() => setCopiedPatch(false), 1800);
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#141a21] border border-[#222933] hover:border-[#ff7a18]/50 text-[#f4f6f7] hover:text-[#ff7a18] font-mono-code text-[11px]"
+                >
+                  <Copy size={11} />
+                  <span>{copiedPatch ? "Copied" : "Copy patch"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const blob = new Blob([fixPreviewResult.patch_diff], {
+                      type: "text/x-patch;charset=utf-8",
+                    });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `${fixPreviewResult.patched_file_path.replace(/[^\w.-]+/g, "_")}.patch`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#141a21] border border-[#222933] hover:border-[#c7ff35]/50 text-[#f4f6f7] hover:text-[#c7ff35] font-mono-code text-[11px]"
+                >
+                  <Download size={11} />
+                  <span>Download .patch</span>
+                </button>
+              </div>
             )}
           </div>
           {fixPreviewResult.error && (
@@ -281,10 +303,52 @@ export const FindingCard: React.FC<FindingCardProps> = ({
           {fixPreviewResult.test_output && (
             <p className="text-[11px] text-[#aab2b9]">{fixPreviewResult.test_output}</p>
           )}
-          {fixPreviewResult.patch_diff && (
+          {(fixPreviewResult.before_code || fixPreviewResult.after_code) && (
+            <div className="flex items-center gap-2 text-[11px] font-mono-code">
+              <button
+                type="button"
+                onClick={() => setFixViewTab("diff")}
+                className={`px-2 py-0.5 rounded border ${
+                  fixViewTab === "diff"
+                    ? "bg-[#141a21] border-[#ff7a18]/60 text-[#ff7a18]"
+                    : "bg-[#0c0f13] border-[#222933] text-[#6f7883]"
+                }`}
+              >
+                Unified Diff
+              </button>
+              <button
+                type="button"
+                onClick={() => setFixViewTab("before_after")}
+                className={`px-2 py-0.5 rounded border ${
+                  fixViewTab === "before_after"
+                    ? "bg-[#141a21] border-[#c7ff35]/60 text-[#c7ff35]"
+                    : "bg-[#0c0f13] border-[#222933] text-[#6f7883]"
+                }`}
+              >
+                Before / After Code
+              </button>
+            </div>
+          )}
+          {fixViewTab === "diff" && fixPreviewResult.patch_diff && (
             <pre className="p-2.5 rounded bg-[#0c0f13] border border-[#1d242d] text-[11px] font-mono-code text-[#f4f6f7] overflow-x-auto">
               {fixPreviewResult.patch_diff}
             </pre>
+          )}
+          {fixViewTab === "before_after" && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <div>
+                <div className="text-[10px] font-mono-code text-[#ff7a18] mb-1">Before</div>
+                <pre className="p-2.5 rounded bg-[#0c0f13] border border-[#1d242d] text-[11px] font-mono-code text-[#aab2b9] overflow-x-auto max-h-64">
+                  {fixPreviewResult.before_code}
+                </pre>
+              </div>
+              <div>
+                <div className="text-[10px] font-mono-code text-[#c7ff35] mb-1">After (Temp Copy)</div>
+                <pre className="p-2.5 rounded bg-[#0c0f13] border border-[#1d242d] text-[11px] font-mono-code text-[#f4f6f7] overflow-x-auto max-h-64">
+                  {fixPreviewResult.after_code}
+                </pre>
+              </div>
+            </div>
           )}
           <p className="text-[10px] text-[#6f7883]">
             Read-only preview. REPOSYN never applies or commits patches automatically.

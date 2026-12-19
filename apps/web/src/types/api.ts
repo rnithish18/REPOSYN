@@ -405,6 +405,8 @@ export interface FixPreviewResponse {
   finding_id: string;
   patched_file_path: string;
   patch_diff: string;
+  before_code: string;
+  after_code: string;
   verification_status: "Verified" | "Unverified";
   provider_used: string;
   model_used: string;

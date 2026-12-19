@@ -223,6 +223,8 @@ class FixPreviewResponse(BaseModel):
     finding_id: str
     patched_file_path: str
     patch_diff: str
+    before_code: str = ""
+    after_code: str = ""
     verification_status: Literal["Verified", "Unverified"]
     provider_used: str
     model_used: str
