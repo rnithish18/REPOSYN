@@ -342,6 +342,17 @@ class PullRequestFindingOut(BaseModel):
     rule_id: str | None = None
 
 
+class PullRequestReviewSummary(BaseModel):
+    overview: str
+    risk_level: Literal["low", "medium", "high", "critical"]
+    changed_files_count: int
+    additions_total: int
+    deletions_total: int
+    in_diff_hunk_count: int
+    severity_counts: dict[str, int]
+    highlights: list[str]
+
+
 class PullRequestReviewResponse(BaseModel):
     owner: str
     name: str
@@ -352,6 +363,7 @@ class PullRequestReviewResponse(BaseModel):
     base_ref: str
     head_ref: str
     head_sha: str
+    review_summary: PullRequestReviewSummary
     changed_files: list[PullRequestChangedFile]
     agent_summaries: list[dict[str, Any]]
     findings: list[PullRequestFindingOut]

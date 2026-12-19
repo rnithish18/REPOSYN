@@ -68,6 +68,8 @@ async def test_review_github_pull_request_analyzes_only_changed_files() -> None:
     assert res["pr_number"] == 42
     assert len(res["changed_files"]) == 1
     assert len(res["agent_summaries"]) == 3
+    assert res["review_summary"]["changed_files_count"] == 1
+    assert res["review_summary"]["in_diff_hunk_count"] >= 1
     assert any(
         f["file_path"] == "pr_helper.py" and f["line_start"] == 2 and f["in_diff_hunk"] is True
         for f in res["findings"]
@@ -102,6 +104,16 @@ def test_review_pr_api_endpoint_rejects_invalid_url_and_returns_findings(
             "base_ref": "main",
             "head_ref": "fix/7",
             "head_sha": "abc123",
+            "review_summary": {
+                "overview": "Reviewed 1 changed file (+2/-0 lines).",
+                "risk_level": "high",
+                "changed_files_count": 1,
+                "additions_total": 2,
+                "deletions_total": 0,
+                "in_diff_hunk_count": 1,
+                "severity_counts": {"critical": 0, "high": 1, "medium": 0, "low": 0, "info": 0},
+                "highlights": ["pr_helper.py:2 [high] Dynamic code execution via `eval()`"],
+            },
             "changed_files": [
                 {
                     "file_path": "pr_helper.py",

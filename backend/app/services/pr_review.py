@@ -114,6 +114,8 @@ async def review_github_pull_request(
         )
 
     if not agent_files:
+        additions_total = sum(cf["additions"] for cf in changed_files_out)
+        deletions_total = sum(cf["deletions"] for cf in changed_files_out)
         return {
             "owner": pr_data["owner"],
             "name": pr_data["name"],
@@ -124,6 +126,19 @@ async def review_github_pull_request(
             "base_ref": pr_data["base_ref"],
             "head_ref": pr_data["head_ref"],
             "head_sha": pr_data["head_sha"],
+            "review_summary": {
+                "overview": (
+                    f"Inspected {len(changed_files_out)} changed file(s) "
+                    f"(+{additions_total}/-{deletions_total}); no analyzable source text remained."
+                ),
+                "risk_level": "low",
+                "changed_files_count": len(changed_files_out),
+                "additions_total": additions_total,
+                "deletions_total": deletions_total,
+                "in_diff_hunk_count": 0,
+                "severity_counts": {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0},
+                "highlights": [],
+            },
             "changed_files": changed_files_out,
             "agent_summaries": [],
             "findings": [],
@@ -206,6 +221,42 @@ async def review_github_pull_request(
         )
 
     pr_findings.sort(key=lambda x: (x["file_path"], x["line_start"] or 0, x["severity"]))
+    sev_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
+    for pf in pr_findings:
+        s = pf["severity"] if pf["severity"] in sev_counts else "medium"
+        sev_counts[s] += 1
+    in_hunk_count = sum(1 for pf in pr_findings if pf["in_diff_hunk"])
+    additions_total = sum(cf["additions"] for cf in changed_files_out)
+    deletions_total = sum(cf["deletions"] for cf in changed_files_out)
+    if sev_counts["critical"] > 0:
+        risk_level = "critical"
+    elif sev_counts["high"] > 0:
+        risk_level = "high"
+    elif sev_counts["medium"] > 0:
+        risk_level = "medium"
+    else:
+        risk_level = "low"
+
+    highlights = [
+        f"{pf['file_path']}:{pf['line_start'] or '?'} [{pf['severity']}] {pf['title']}"
+        for pf in pr_findings[:5]
+    ]
+    overview = (
+        f"Reviewed {len(changed_files_out)} changed file(s) (+{additions_total}/-{deletions_total} lines) "
+        f"for PR #{pr_data['pr_number']} ({pr_data['base_ref']} <- {pr_data['head_ref']}). "
+        f"Found {len(pr_findings)} finding(s) ({in_hunk_count} directly inside diff hunks); "
+        f"overall risk assessed as {risk_level}."
+    )
+    review_summary = {
+        "overview": overview,
+        "risk_level": risk_level,
+        "changed_files_count": len(changed_files_out),
+        "additions_total": additions_total,
+        "deletions_total": deletions_total,
+        "in_diff_hunk_count": in_hunk_count,
+        "severity_counts": sev_counts,
+        "highlights": highlights,
+    }
     return {
         "owner": pr_data["owner"],
         "name": pr_data["name"],
@@ -216,6 +267,7 @@ async def review_github_pull_request(
         "base_ref": pr_data["base_ref"],
         "head_ref": pr_data["head_ref"],
         "head_sha": pr_data["head_sha"],
+        "review_summary": review_summary,
         "changed_files": changed_files_out,
         "agent_summaries": agent_summaries,
         "findings": pr_findings,

@@ -563,6 +563,17 @@ export interface PullRequestFindingOut {
   rule_id: string | null;
 }
 
+export interface PullRequestReviewSummary {
+  overview: string;
+  risk_level: "low" | "medium" | "high" | "critical";
+  changed_files_count: number;
+  additions_total: number;
+  deletions_total: number;
+  in_diff_hunk_count: number;
+  severity_counts: Record<string, number>;
+  highlights: string[];
+}
+
 export interface PullRequestReviewResponse {
   owner: string;
   name: string;
@@ -573,6 +584,7 @@ export interface PullRequestReviewResponse {
   base_ref: string;
   head_ref: string;
   head_sha: string;
+  review_summary: PullRequestReviewSummary;
   changed_files: PullRequestChangedFile[];
   agent_summaries: Array<Record<string, unknown>>;
   findings: PullRequestFindingOut[];

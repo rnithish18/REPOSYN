@@ -202,6 +202,22 @@ export const ReviewPage: React.FC = () => {
               </span>
             </div>
 
+            {prResult.review_summary && (
+              <div className="p-3.5 rounded-lg bg-[#090b0d] border border-[#222933] space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-white">PR Review Summary</span>
+                  <span className="px-2 py-0.5 rounded bg-[#141a21] border border-[#ff7a18]/50 font-mono-code text-[11px] uppercase text-[#ff7a18]">
+                    Risk: {prResult.review_summary.risk_level}
+                  </span>
+                </div>
+                <p className="text-[#aab2b9]">{prResult.review_summary.overview}</p>
+                <div className="flex flex-wrap gap-3 font-mono-code text-[11px] text-[#c7ff35]">
+                  <span>+{prResult.review_summary.additions_total} / -{prResult.review_summary.deletions_total} lines</span>
+                  <span>{prResult.review_summary.in_diff_hunk_count} in diff hunk</span>
+                </div>
+              </div>
+            )}
+
             {prResult.findings.length === 0 ? (
               <p className="text-xs text-[#aab2b9]">
                 No findings reported for the changed files in this PR.
