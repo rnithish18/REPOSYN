@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ingestion.github import GitHubClient, GitHubIntegrationError
 from app.models import AnalysisJob, Finding, RepoFile, Repository, TestSuggestion
 
 HEALTH_SCORE_FORMULA = (
@@ -224,4 +225,78 @@ def compute_repository_health_score(repo: Repository, db: Session) -> dict[str, 
         "formula": HEALTH_SCORE_FORMULA,
         "breakdown": latest_breakdown,
         "trend": trend,
+    }
+
+
+async def compute_evolution_timeline(
+    repo: Repository,
+    db: Session,
+    github_client: GitHubClient | None = None,
+) -> dict[str, Any]:
+    """Build commit timeline + most-changed files from GitHub and recurring-finding files from DB."""
+    jobs = list(
+        db.scalars(
+            select(AnalysisJob)
+            .where(AnalysisJob.repo_id == repo.id)
+            .order_by(AnalysisJob.created_at.desc())
+        ).all()
+    )
+    job_ids = [j.id for j in jobs]
+    recurring_files: list[dict[str, Any]] = []
+    if job_ids:
+        findings = list(db.scalars(select(Finding).where(Finding.job_id.in_(job_ids))).all())
+        by_file: dict[str, dict[str, Any]] = {}
+        for f in findings:
+            fp = f.file_path or "unknown"
+            entry = by_file.setdefault(
+                fp,
+                {
+                    "file_path": fp,
+                    "total_findings": 0,
+                    "scan_ids": set(),
+                    "categories": Counter(),
+                },
+            )
+            entry["total_findings"] += 1
+            entry["scan_ids"].add(f.job_id)
+            entry["categories"][f.category or f.type or "finding"] += 1
+
+        ranked = sorted(
+            by_file.values(),
+            key=lambda x: (len(x["scan_ids"]), x["total_findings"]),
+            reverse=True,
+        )[:12]
+        for r in ranked:
+            recurring_files.append(
+                {
+                    "file_path": r["file_path"],
+                    "scan_occurrences": len(r["scan_ids"]),
+                    "total_findings": r["total_findings"],
+                    "top_category": r["categories"].most_common(1)[0][0],
+                }
+            )
+
+    commits: list[dict[str, Any]] = []
+    most_changed_files: list[dict[str, Any]] = []
+    github_notice: str | None = None
+
+    if repo.repo_url.startswith("https://github.com/"):
+        gh = github_client or GitHubClient()
+        try:
+            commits, most_changed_files = await gh.fetch_commit_timeline(
+                repo.owner, repo.name, branch=repo.branch or repo.default_branch or "main"
+            )
+        except GitHubIntegrationError as exc:
+            github_notice = exc.message
+    else:
+        github_notice = "Commit history is only fetched for connected GitHub repositories."
+
+    return {
+        "repository_id": repo.id,
+        "branch": repo.branch or repo.default_branch or "main",
+        "scan_count": len(jobs),
+        "commits": commits,
+        "most_changed_files": most_changed_files,
+        "recurring_finding_files": recurring_files,
+        "github_notice": github_notice,
     }

@@ -207,3 +207,38 @@ def test_health_score_and_scan_comparison_end_to_end(client: TestClient) -> None
     assert cmp_data["new_findings"][0]["rule_id"] == "R1"
     assert cmp_data["resolved_findings"][0]["rule_id"] == "BUG-1"
     assert cmp_data["unchanged_findings"][0]["rule_id"] == "B101"
+
+    # Evolution timeline (with stubbed GitHubClient so offline test verifies recurring findings + commits)
+    async def _fake_timeline(*args, **kwargs):
+        return (
+            [
+                {
+                    "sha": "abc123def456",
+                    "message": "fix: update app.py",
+                    "author": "Dev",
+                    "committed_at": "2026-12-18T10:00:00Z",
+                    "files_changed": 1,
+                }
+            ],
+            [{"file_path": "app.py", "commit_touches": 2, "total_changes": 18}],
+        )
+
+    import app.services.health_and_compare as hc_mod
+
+    orig_client = hc_mod.GitHubClient
+
+    class _FakeGH:
+        fetch_commit_timeline = _fake_timeline
+
+    hc_mod.GitHubClient = _FakeGH  # type: ignore[assignment]
+    try:
+        evo = client.get(f"/api/v1/repositories/{repo_id}/evolution", headers=headers)
+    finally:
+        hc_mod.GitHubClient = orig_client  # type: ignore[assignment]
+    assert evo.status_code == 200
+    evo_data = evo.json()
+    assert evo_data["scan_count"] == 2
+    assert evo_data["commits"][0]["sha"] == "abc123def456"
+    assert evo_data["most_changed_files"][0]["file_path"] == "app.py"
+    assert evo_data["recurring_finding_files"][0]["file_path"] == "app.py"
+    assert evo_data["recurring_finding_files"][0]["scan_occurrences"] == 2

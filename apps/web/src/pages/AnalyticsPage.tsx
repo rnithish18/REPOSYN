@@ -12,12 +12,13 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Activity, BarChart3, Download, FileJson, FileText, GitCompare } from "lucide-react";
+import { Activity, BarChart3, Download, FileJson, FileText, GitCommitHorizontal, GitCompare } from "lucide-react";
 import {
   compareRepositoryScans,
   fetchAnalyticsSummary,
   fetchRepositories,
   fetchRepositoryArchitecture,
+  fetchRepositoryEvolution,
   fetchRepositoryHealthScore,
   fetchRepositoryJobs,
   fetchRepositoryReport,
@@ -94,6 +95,12 @@ export const AnalyticsPage: React.FC = () => {
     queryKey: ["repo-compare", activeRepo?.id, baseJobId, targetJobId],
     queryFn: () => compareRepositoryScans(activeRepo!.id, baseJobId, targetJobId),
     enabled: Boolean(activeRepo?.id && baseJobId && targetJobId && baseJobId !== targetJobId),
+  });
+
+  const evolutionQuery = useQuery({
+    queryKey: ["repo-evolution", activeRepo?.id],
+    queryFn: () => fetchRepositoryEvolution(activeRepo!.id),
+    enabled: Boolean(activeRepo?.id),
   });
 
   const handleDownloadReport = async (format: "json" | "markdown") => {
@@ -420,6 +427,92 @@ export const AnalyticsPage: React.FC = () => {
                   </div>
                 );
               })()}
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      {/* Evolution Timeline: GitHub Commits, Most-Changed Files & Recurring Findings */}
+      {activeRepo && (
+        <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <GitCommitHorizontal size={17} className="text-[#c7ff35]" />
+              <h2 className="font-display text-base font-semibold text-white">
+                Evolution Timeline & Hotspots
+              </h2>
+            </div>
+            <span className="font-mono-code text-[11px] text-[#6f7883]">
+              branch {evolutionQuery.data?.branch ?? activeRepo.branch} · {evolutionQuery.data?.scan_count ?? 0} scan(s)
+            </span>
+          </div>
+
+          {evolutionQuery.isLoading ? (
+            <p className="text-xs text-[#aab2b9]">Loading commit history and recurring findings...</p>
+          ) : evolutionQuery.data ? (
+            <div className="space-y-4">
+              {evolutionQuery.data.github_notice && (
+                <div className="p-2.5 rounded-lg bg-[#090b0d] border border-amber-500/30 text-xs text-amber-300">
+                  {evolutionQuery.data.github_notice}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+                <div className="rounded-lg bg-[#090b0d] border border-[#222933] p-3.5 space-y-2">
+                  <h3 className="font-semibold text-white">Recent GitHub Commits</h3>
+                  {evolutionQuery.data.commits.length === 0 ? (
+                    <p className="text-[#6f7883]">No commits retrieved.</p>
+                  ) : (
+                    <div className="space-y-2 max-h-60 overflow-y-auto">
+                      {evolutionQuery.data.commits.map((c) => (
+                        <div key={c.sha} className="border-b border-[#1b222c] pb-1.5 last:border-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono-code text-[#c7ff35]">{c.sha}</span>
+                            <span className="text-[10px] text-[#6f7883]">{c.author}</span>
+                          </div>
+                          <p className="text-[#f4f6f7] truncate">{c.message}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-lg bg-[#090b0d] border border-[#222933] p-3.5 space-y-2">
+                  <h3 className="font-semibold text-white">Most-Changed Files (GitHub)</h3>
+                  {evolutionQuery.data.most_changed_files.length === 0 ? (
+                    <p className="text-[#6f7883]">No file churn data available.</p>
+                  ) : (
+                    <div className="space-y-1.5 max-h-60 overflow-y-auto">
+                      {evolutionQuery.data.most_changed_files.map((mf) => (
+                        <div key={mf.file_path} className="flex items-center justify-between gap-2">
+                          <span className="font-mono-code text-[#f4f6f7] truncate">{mf.file_path}</span>
+                          <span className="font-mono-code text-[#ff7a18] shrink-0">
+                            {mf.commit_touches}x ({mf.total_changes} ln)
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-lg bg-[#090b0d] border border-[#222933] p-3.5 space-y-2">
+                  <h3 className="font-semibold text-white">Files with Recurring Findings</h3>
+                  {evolutionQuery.data.recurring_finding_files.length === 0 ? (
+                    <p className="text-[#6f7883]">No stored findings recorded yet.</p>
+                  ) : (
+                    <div className="space-y-1.5 max-h-60 overflow-y-auto">
+                      {evolutionQuery.data.recurring_finding_files.map((rf) => (
+                        <div key={rf.file_path} className="flex items-center justify-between gap-2">
+                          <span className="font-mono-code text-[#f4f6f7] truncate">{rf.file_path}</span>
+                          <span className="font-mono-code text-[#c7ff35] shrink-0">
+                            {rf.scan_occurrences} scan(s) · {rf.total_findings}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           ) : null}
         </div>

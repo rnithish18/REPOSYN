@@ -589,3 +589,34 @@ export interface PullRequestReviewResponse {
   agent_summaries: Array<Record<string, unknown>>;
   findings: PullRequestFindingOut[];
 }
+
+export interface CommitTimelineEntry {
+  sha: string;
+  message: string;
+  author: string;
+  committed_at: string;
+  files_changed: number;
+}
+
+export interface MostChangedFileItem {
+  file_path: string;
+  commit_touches: number;
+  total_changes: number;
+}
+
+export interface RecurringFindingFileItem {
+  file_path: string;
+  scan_occurrences: number;
+  total_findings: number;
+  top_category: string;
+}
+
+export interface EvolutionTimelineResponse {
+  repository_id: string;
+  branch: string;
+  scan_count: number;
+  commits: CommitTimelineEntry[];
+  most_changed_files: MostChangedFileItem[];
+  recurring_finding_files: RecurringFindingFileItem[];
+  github_notice: string | null;
+}

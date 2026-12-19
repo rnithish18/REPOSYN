@@ -53,6 +53,7 @@ from app.schemas.analysis import (
     DependencyScanResponse,
     DependencyVulnerabilityItem,
     EvidenceTrailResponse,
+    EvolutionTimelineResponse,
     FindingListResponse,
     FindingOut,
     FixPreviewResponse,
@@ -72,6 +73,7 @@ from app.services.dependency_audit import run_dependency_vulnerability_scan
 from app.services.fix_preview import generate_and_verify_fix_preview
 from app.services.health_and_compare import (
     compare_analysis_jobs,
+    compute_evolution_timeline,
     compute_repository_health_score,
 )
 from app.services.llm_provider import LLMProvider
@@ -837,6 +839,15 @@ def get_repository_health_score(
 ) -> RepositoryHealthResponse:
     """Compute repository health score and scan-by-scan trend from stored data."""
     return RepositoryHealthResponse(**compute_repository_health_score(repo, db))
+
+
+@router.get("/repositories/{repo_id}/evolution", response_model=EvolutionTimelineResponse)
+async def get_repository_evolution_timeline(
+    repo: Repository = Depends(get_owned_repository),
+    db: Session = Depends(get_db),
+) -> EvolutionTimelineResponse:
+    """Return GitHub commit timeline, most-changed files, and files with recurring findings."""
+    return EvolutionTimelineResponse(**(await compute_evolution_timeline(repo, db)))
 
 
 @router.post("/analysis/{job_id}/dependency-scan", response_model=DependencyScanResponse)

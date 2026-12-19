@@ -10,6 +10,7 @@ import type {
   DependencyGraphResponse,
   DependencyScanResponse,
   EvidenceTrailResponse,
+  EvolutionTimelineResponse,
   FindingItem,
   FixPreviewResponse,
   HealthResponse,
@@ -373,6 +374,15 @@ export const fetchRepositoryHealthScore = async (
 ): Promise<RepositoryHealthResponse> => {
   const response = await api.get<RepositoryHealthResponse>(
     `/repositories/${repoId}/health-score`
+  );
+  return response.data;
+};
+
+export const fetchRepositoryEvolution = async (
+  repoId: string
+): Promise<EvolutionTimelineResponse> => {
+  const response = await api.get<EvolutionTimelineResponse>(
+    `/repositories/${repoId}/evolution`
   );
   return response.data;
 };

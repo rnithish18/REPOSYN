@@ -470,3 +470,74 @@ class GitHubClient:
             "head_sha": head_sha,
             "changed_files": changed_files,
         }
+
+    async def fetch_commit_timeline(
+        self,
+        owner: str,
+        name: str,
+        branch: str = "main",
+        max_commits: int = 15,
+        detail_commits: int = 8,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Fetch recent commits and per-file churn counts from GitHub (read-only)."""
+        branch_clean = validate_branch_name(branch)
+        resp = await self._request(
+            "GET",
+            f"/repos/{owner}/{name}/commits",
+            params={"sha": branch_clean, "per_page": min(max_commits, 30)},
+        )
+        raw_commits = resp.json()
+        if not isinstance(raw_commits, list):
+            return [], []
+
+        commits_out: list[dict[str, Any]] = []
+        file_churn: dict[str, dict[str, Any]] = {}
+
+        for idx, c in enumerate(raw_commits[:max_commits]):
+            if not isinstance(c, dict):
+                continue
+            sha = str(c.get("sha") or "")
+            commit_obj = c.get("commit") or {}
+            author_obj = commit_obj.get("author") or {}
+            message = str(commit_obj.get("message") or "").splitlines()[0][:180]
+            date_str = str(author_obj.get("date") or "")
+            author_name = str(author_obj.get("name") or (c.get("author") or {}).get("login") or "unknown")
+            files_changed_count = 0
+
+            if sha and idx < detail_commits:
+                try:
+                    detail_resp = await self._request("GET", f"/repos/{owner}/{name}/commits/{sha}")
+                    detail_json = detail_resp.json()
+                    files_list = detail_json.get("files") or []
+                    files_changed_count = len(files_list)
+                    for f in files_list:
+                        if not isinstance(f, dict):
+                            continue
+                        fp = str(f.get("filename") or "").strip()
+                        if not fp:
+                            continue
+                        entry = file_churn.setdefault(
+                            fp,
+                            {"file_path": fp, "commit_touches": 0, "total_changes": 0},
+                        )
+                        entry["commit_touches"] += 1
+                        entry["total_changes"] += int(f.get("changes") or 0)
+                except GitHubIntegrationError:
+                    pass
+
+            commits_out.append(
+                {
+                    "sha": sha[:12],
+                    "message": message,
+                    "author": author_name,
+                    "committed_at": date_str,
+                    "files_changed": files_changed_count,
+                }
+            )
+
+        most_changed = sorted(
+            file_churn.values(),
+            key=lambda x: (x["commit_touches"], x["total_changes"]),
+            reverse=True,
+        )[:12]
+        return commits_out, most_changed

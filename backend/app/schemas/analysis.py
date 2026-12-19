@@ -368,3 +368,34 @@ class PullRequestReviewResponse(BaseModel):
     agent_summaries: list[dict[str, Any]]
     findings: list[PullRequestFindingOut]
 
+
+class CommitTimelineEntry(BaseModel):
+    sha: str
+    message: str
+    author: str
+    committed_at: str
+    files_changed: int
+
+
+class MostChangedFileItem(BaseModel):
+    file_path: str
+    commit_touches: int
+    total_changes: int
+
+
+class RecurringFindingFileItem(BaseModel):
+    file_path: str
+    scan_occurrences: int
+    total_findings: int
+    top_category: str
+
+
+class EvolutionTimelineResponse(BaseModel):
+    repository_id: str
+    branch: str
+    scan_count: int
+    commits: list[CommitTimelineEntry]
+    most_changed_files: list[MostChangedFileItem]
+    recurring_finding_files: list[RecurringFindingFileItem]
+    github_notice: str | None = None
+
