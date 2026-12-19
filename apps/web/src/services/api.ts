@@ -4,6 +4,7 @@ import type {
   AnalyticsSummary,
   ApiErrorShape,
   ArchitectureDiagramResponse,
+  AttackSimulationResponse,
   BlastRadiusResponse,
   ChatAskResponse,
   ChatMessageItem,
@@ -448,6 +449,16 @@ export const runTestInSandbox = async (
 ): Promise<TestSandboxRunResponse> => {
   const response = await api.post<TestSandboxRunResponse>(
     `/tests/${testId}/run-sandbox`
+  );
+  return response.data;
+};
+
+export const runSecurityAttackSimulator = async (
+  targets?: string[]
+): Promise<AttackSimulationResponse> => {
+  const response = await api.post<AttackSimulationResponse>(
+    "/security/attack-simulator",
+    targets ? { targets } : {}
   );
   return response.data;
 };

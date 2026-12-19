@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { Lock, PackageSearch, ShieldAlert } from "lucide-react";
+import { Lock, PackageSearch, ShieldAlert, Swords } from "lucide-react";
 import { FindingCard } from "../components/FindingCard";
 import {
   extractApiError,
@@ -10,10 +10,11 @@ import {
   fetchRepositories,
   fetchRepositoryJobs,
   runDependencyScan,
+  runSecurityAttackSimulator,
   updateFindingStatus,
 } from "../services/api";
 import { useAuthStore } from "../store/authStore";
-import type { DependencyScanResponse } from "../types/api";
+import type { AttackSimulationResponse, DependencyScanResponse } from "../types/api";
 
 export const SecurityPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -23,6 +24,8 @@ export const SecurityPage: React.FC = () => {
   const [scannerFilter, setScannerFilter] = useState("");
   const [depScanResult, setDepScanResult] = useState<DependencyScanResponse | null>(null);
   const [depScanError, setDepScanError] = useState<string | null>(null);
+  const [simResult, setSimResult] = useState<AttackSimulationResponse | null>(null);
+  const [simError, setSimError] = useState<string | null>(null);
 
   const reposQuery = useQuery({ queryKey: ["repositories"], queryFn: fetchRepositories });
   const repos = reposQuery.data?.items ?? [];
@@ -75,6 +78,13 @@ export const SecurityPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["analytics-summary"] });
     },
     onError: (err) => setDepScanError(extractApiError(err)),
+  });
+
+  const simMutation = useMutation({
+    mutationFn: () => runSecurityAttackSimulator(),
+    onMutate: () => setSimError(null),
+    onSuccess: (res) => setSimResult(res),
+    onError: (err) => setSimError(extractApiError(err)),
   });
 
   const evidenceQuery = useQuery({
@@ -195,6 +205,64 @@ export const SecurityPage: React.FC = () => {
         <span>
           Secret values detected in repository code are automatically masked with <code>[REDACTED]</code> before storage, reporting, and LLM inference.
         </span>
+      </div>
+
+      {/* Security Attack Simulator (Bundled Sample Apps Only) */}
+      <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Swords size={18} className="text-[#ff7a18]" />
+            <div>
+              <h2 className="font-display text-sm font-semibold text-white">
+                Security Attack Simulator (Bundled Sample Apps Only)
+              </h2>
+              <p className="text-xs text-[#aab2b9]">
+                Runs SQL injection, XSS, and Weak Auth demonstrations strictly against bundled sample apps inside an isolated <code>--network=none</code> Docker container. Never targets user repositories or external hosts.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={simMutation.isPending}
+            onClick={() => simMutation.mutate()}
+            className="px-3.5 py-2 rounded-lg bg-[#141a21] border border-[#222933] hover:border-[#ff7a18]/60 text-xs font-semibold text-[#ff7a18] inline-flex items-center gap-1.5"
+          >
+            <Swords size={13} />
+            <span>{simMutation.isPending ? "Simulating in Sandbox..." : "Run Attack Simulator"}</span>
+          </button>
+        </div>
+
+        {simError && (
+          <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-xs text-red-400">
+            {simError}
+          </div>
+        )}
+
+        {simResult && (
+          <div className="space-y-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 font-mono-code text-[11px]">
+              <span className="text-[#c7ff35]">
+                Status: {simResult.status} {simResult.container_isolated ? "(isolated container)" : ""}
+              </span>
+              {simResult.error && <span className="text-amber-300">{simResult.error}</span>}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {simResult.scenarios.map((sc) => (
+                <div key={sc.id} className="p-3 rounded-lg bg-[#090b0d] border border-[#222933] space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-white">{sc.category}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-red-400 font-mono-code text-[10px] uppercase">
+                      {sc.risk_level}
+                    </span>
+                  </div>
+                  <p className="text-[#aab2b9]">{sc.title}</p>
+                  <p className="font-mono-code text-[11px] text-[#f4f6f7]">{sc.evidence}</p>
+                  <p className="text-[11px] text-[#c7ff35]">Fix: {sc.recommended_fix}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {!activeJobId ? (

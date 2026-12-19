@@ -694,3 +694,21 @@ export interface TestSandboxRunResponse {
   exit_code: number | null;
   output: string;
 }
+
+export interface AttackSimulationItem {
+  id: string;
+  category: string;
+  risk_level: string;
+  title: string;
+  reproduced: boolean;
+  evidence: string;
+  recommended_fix: string;
+}
+
+export interface AttackSimulationResponse {
+  status: string;
+  container_isolated: boolean;
+  container_constraints: string[];
+  scenarios: AttackSimulationItem[];
+  error: string | null;
+}

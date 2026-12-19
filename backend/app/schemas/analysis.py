@@ -482,3 +482,25 @@ class TestSandboxRunResponse(BaseModel):
     exit_code: int | None = None
     output: str
 
+
+class AttackSimulatorRequest(BaseModel):
+    targets: list[str] | None = None
+
+
+class AttackSimulationItem(BaseModel):
+    id: str
+    category: str
+    risk_level: str
+    title: str
+    reproduced: bool
+    evidence: str
+    recommended_fix: str
+
+
+class AttackSimulationResponse(BaseModel):
+    status: str
+    container_isolated: bool
+    container_constraints: list[str]
+    scenarios: list[AttackSimulationItem]
+    error: str | None = None
+

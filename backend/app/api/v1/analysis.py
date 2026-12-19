@@ -50,6 +50,8 @@ from app.schemas.analysis import (
     AnalyticsSummaryResponse,
     ArchitectureDiagramResponse,
     ArchitectureResponse,
+    AttackSimulationResponse,
+    AttackSimulatorRequest,
     CodeReviewResponse,
     CoverageGapResponse,
     DependencyScanResponse,
@@ -76,6 +78,7 @@ from app.schemas.analysis import (
     UpdateFindingStatusRequest,
 )
 from app.services.architecture_diagram import build_architecture_diagram
+from app.services.attack_simulator import run_security_attack_simulator
 from app.services.dependency_audit import run_dependency_vulnerability_scan
 from app.services.fix_preview import generate_and_verify_fix_preview
 from app.services.health_and_compare import (
@@ -1124,3 +1127,21 @@ async def execute_test_suggestion_in_sandbox(
     repo_files = list(db.scalars(select(RepoFile).where(RepoFile.repo_id == repo.id)).all())
     result = await asyncio.to_thread(run_generated_test_in_sandbox, ts, repo_files)
     return TestSandboxRunResponse(**result)
+
+
+@router.post("/security/attack-simulator", response_model=AttackSimulationResponse)
+async def execute_security_attack_simulator(
+    payload: AttackSimulatorRequest | None = None,
+    user: User = Depends(get_current_user),
+) -> AttackSimulationResponse:
+    """Run SQLi, XSS, and Weak Auth simulations strictly against bundled sample apps in Docker."""
+    _ = user
+    targets = payload.targets if payload else None
+    try:
+        result = await asyncio.to_thread(run_security_attack_simulator, targets)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_SIMULATION_TARGET", "message": str(exc)},
+        ) from exc
+    return AttackSimulationResponse(**result)
