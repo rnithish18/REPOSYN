@@ -3,6 +3,7 @@ import type {
   AnalysisJob,
   AnalyticsSummary,
   ApiErrorShape,
+  ArchitectureDiagramResponse,
   BlastRadiusResponse,
   ChatAskResponse,
   ChatMessageItem,
@@ -383,6 +384,15 @@ export const fetchRepositoryEvolution = async (
 ): Promise<EvolutionTimelineResponse> => {
   const response = await api.get<EvolutionTimelineResponse>(
     `/repositories/${repoId}/evolution`
+  );
+  return response.data;
+};
+
+export const fetchArchitectureDiagram = async (
+  repoId: string
+): Promise<ArchitectureDiagramResponse> => {
+  const response = await api.get<ArchitectureDiagramResponse>(
+    `/repositories/${repoId}/architecture-diagram`
   );
   return response.data;
 };

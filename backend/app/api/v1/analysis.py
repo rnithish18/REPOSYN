@@ -48,6 +48,7 @@ from app.schemas.analysis import (
     AnalysisJobListResponse,
     AnalysisJobResponse,
     AnalyticsSummaryResponse,
+    ArchitectureDiagramResponse,
     ArchitectureResponse,
     CodeReviewResponse,
     DependencyScanResponse,
@@ -69,6 +70,7 @@ from app.schemas.analysis import (
     TestSuggestionOut,
     UpdateFindingStatusRequest,
 )
+from app.services.architecture_diagram import build_architecture_diagram
 from app.services.dependency_audit import run_dependency_vulnerability_scan
 from app.services.fix_preview import generate_and_verify_fix_preview
 from app.services.health_and_compare import (
@@ -685,6 +687,22 @@ def get_repository_architecture(
         code_summary=arch.get("code_summary") or {},
         dependency_summary=arch.get("dependency_summary") or {},
     )
+
+
+@router.get(
+    "/repositories/{repo_id}/architecture-diagram",
+    response_model=ArchitectureDiagramResponse,
+)
+def get_repository_architecture_diagram(
+    repo: Repository = Depends(get_owned_repository),
+    db: Session = Depends(get_db),
+) -> ArchitectureDiagramResponse:
+    """Build an interactive architecture diagram from detected files, imports, and config."""
+    from app.models import DependencyEdge
+
+    files = list(db.scalars(select(RepoFile).where(RepoFile.repo_id == repo.id)).all())
+    edges = list(db.scalars(select(DependencyEdge).where(DependencyEdge.repo_id == repo.id)).all())
+    return ArchitectureDiagramResponse(**build_architecture_diagram(repo, files, edges))
 
 
 @router.get("/repositories/{repo_id}/report")

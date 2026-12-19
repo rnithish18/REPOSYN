@@ -11,10 +11,12 @@ import {
   Radar,
   Search,
 } from "lucide-react";
+import { ArchitectureDiagramView } from "../components/ArchitectureDiagramView";
 import { BlastRadiusView } from "../components/BlastRadiusView";
 import { DependencyGraphView } from "../components/DependencyGraphView";
 import {
   extractApiError,
+  fetchArchitectureDiagram,
   fetchBlastRadius,
   fetchRepositories,
   fetchRepositoryDependencies,
@@ -58,7 +60,7 @@ export const ExplorerPage: React.FC = () => {
   const [search, setSearch] = useState("");
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [selectedSymbol, setSelectedSymbol] = useState<string>("");
-  const [activeTab, setActiveTab] = useState<"source" | "dependencies" | "blast-radius">("source");
+  const [activeTab, setActiveTab] = useState<"source" | "dependencies" | "blast-radius" | "architecture">("source");
   const [branchFeedback, setBranchFeedback] = useState<string | null>(null);
 
   const reposQuery = useQuery({
@@ -115,6 +117,12 @@ export const ExplorerPage: React.FC = () => {
     queryFn: () =>
       fetchBlastRadius(activeRepo!.id, selectedPath!, selectedSymbol || undefined),
     enabled: Boolean(activeRepo?.id && selectedPath && activeTab === "blast-radius"),
+  });
+
+  const archDiagramQuery = useQuery({
+    queryKey: ["repo-arch-diagram", activeRepo?.id],
+    queryFn: () => fetchArchitectureDiagram(activeRepo!.id),
+    enabled: Boolean(activeRepo?.id && activeTab === "architecture"),
   });
 
   const branchMutation = useMutation({
@@ -228,6 +236,18 @@ export const ExplorerPage: React.FC = () => {
             <Radar size={14} />
             <span>Blast Radius</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("architecture")}
+            className={`px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 border transition-colors ${
+              activeTab === "architecture"
+                ? "bg-[#c7ff35]/15 border-[#c7ff35]/40 text-[#c7ff35]"
+                : "bg-[#141a21] border-[#222933] text-[#aab2b9] hover:text-white"
+            }`}
+          >
+            <Boxes size={14} />
+            <span>AI Architecture</span>
+          </button>
         </div>
       </div>
 
@@ -237,7 +257,21 @@ export const ExplorerPage: React.FC = () => {
         </div>
       )}
 
-      {activeTab === "blast-radius" ? (
+      {activeTab === "architecture" ? (
+        <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-5">
+          {archDiagramQuery.isLoading ? (
+            <div className="p-8 text-center text-xs text-[#aab2b9]">
+              Building architecture diagram from indexed files, imports, and config...
+            </div>
+          ) : archDiagramQuery.isError ? (
+            <div className="p-8 text-center text-xs text-red-400">
+              {extractApiError(archDiagramQuery.error)}
+            </div>
+          ) : archDiagramQuery.data ? (
+            <ArchitectureDiagramView diagram={archDiagramQuery.data} />
+          ) : null}
+        </div>
+      ) : activeTab === "blast-radius" ? (
         <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>

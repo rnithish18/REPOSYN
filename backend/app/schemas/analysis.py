@@ -399,3 +399,30 @@ class EvolutionTimelineResponse(BaseModel):
     recurring_finding_files: list[RecurringFindingFileItem]
     github_notice: str | None = None
 
+
+class ArchitectureDiagramNode(BaseModel):
+    id: str
+    label: str
+    layer: Literal["frontend", "backend", "database", "services"]
+    file_count: int
+    sample_files: list[str]
+    x: int
+    y: int
+
+
+class ArchitectureDiagramEdge(BaseModel):
+    id: str
+    source: str
+    target: str
+    relation: str
+    uncertain: bool
+    evidence: str
+
+
+class ArchitectureDiagramResponse(BaseModel):
+    repository_id: str
+    repository: str
+    total_files_scanned: int
+    nodes: list[ArchitectureDiagramNode]
+    edges: list[ArchitectureDiagramEdge]
+

@@ -620,3 +620,30 @@ export interface EvolutionTimelineResponse {
   recurring_finding_files: RecurringFindingFileItem[];
   github_notice: string | null;
 }
+
+export interface ArchitectureDiagramNode {
+  id: string;
+  label: string;
+  layer: "frontend" | "backend" | "database" | "services";
+  file_count: number;
+  sample_files: string[];
+  x: number;
+  y: number;
+}
+
+export interface ArchitectureDiagramEdge {
+  id: string;
+  source: string;
+  target: string;
+  relation: string;
+  uncertain: boolean;
+  evidence: string;
+}
+
+export interface ArchitectureDiagramResponse {
+  repository_id: string;
+  repository: string;
+  total_files_scanned: number;
+  nodes: ArchitectureDiagramNode[];
+  edges: ArchitectureDiagramEdge[];
+}
