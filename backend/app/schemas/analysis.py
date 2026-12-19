@@ -426,3 +426,59 @@ class ArchitectureDiagramResponse(BaseModel):
     nodes: list[ArchitectureDiagramNode]
     edges: list[ArchitectureDiagramEdge]
 
+
+class RepoMindCitation(BaseModel):
+    file_path: str
+    line_start: int
+    line_end: int
+    language: str
+
+
+class RepoMindDocsResponse(BaseModel):
+    repository_id: str
+    markdown: str
+    citations: list[RepoMindCitation]
+    provider_used: str
+    model_used: str
+
+
+class ExplainFunctionRequest(BaseModel):
+    file_path: str = Field(min_length=1, max_length=1000)
+    function_name: str = Field(min_length=1, max_length=255)
+
+
+class ExplainFunctionResponse(BaseModel):
+    found: bool
+    file_path: str
+    function_name: str
+    line_start: int
+    line_end: int
+    explanation: str
+    provider_used: str
+    model_used: str
+
+
+class CoverageGapItem(BaseModel):
+    file_path: str
+    function_name: str
+    language: str
+    line_start: int
+    complexity: int
+
+
+class CoverageGapResponse(BaseModel):
+    repository_id: str
+    total_functions: int
+    covered_functions: int
+    uncovered_count: int
+    gaps: list[CoverageGapItem]
+
+
+class TestSandboxRunResponse(BaseModel):
+    test_id: str
+    status: str
+    passed: bool
+    container_isolated: bool
+    exit_code: int | None = None
+    output: str
+

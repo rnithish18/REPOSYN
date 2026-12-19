@@ -2,21 +2,26 @@ import React, { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
+  BookOpen,
   Bot,
   FileCode2,
   MessageSquareCode,
   Send,
+  Sparkles,
   Trash2,
   User as UserIcon,
 } from "lucide-react";
 import {
   askRepositoryChat,
   clearRepositoryChatHistory,
+  explainFunctionWithRepoMind,
   extractApiError,
   fetchRepositories,
   fetchRepositoryChatHistory,
+  generateRepoMindDocs,
 } from "../services/api";
 import { useAuthStore } from "../store/authStore";
+import type { ExplainFunctionResponse, RepoMindDocsResponse } from "../types/api";
 
 const STARTER_PROMPTS = [
   "Explain the complete project architecture",
@@ -31,6 +36,10 @@ export const ChatPage: React.FC = () => {
   const { selectedRepoId, setSelectedRepoId } = useAuthStore();
   const [question, setQuestion] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [docsResult, setDocsResult] = useState<RepoMindDocsResponse | null>(null);
+  const [fnFilePath, setFnFilePath] = useState("");
+  const [fnName, setFnName] = useState("");
+  const [explainResult, setExplainResult] = useState<ExplainFunctionResponse | null>(null);
 
   const reposQuery = useQuery({
     queryKey: ["repositories"],
@@ -69,6 +78,24 @@ export const ChatPage: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["repo-chat", activeRepo?.id] });
     },
+  });
+
+  const docsMutation = useMutation({
+    mutationFn: () => generateRepoMindDocs(activeRepo!.id),
+    onSuccess: (res) => {
+      setDocsResult(res);
+      setErrorMsg(null);
+    },
+    onError: (err) => setErrorMsg(extractApiError(err)),
+  });
+
+  const explainMutation = useMutation({
+    mutationFn: () => explainFunctionWithRepoMind(activeRepo!.id, fnFilePath.trim(), fnName.trim()),
+    onSuccess: (res) => {
+      setExplainResult(res);
+      setErrorMsg(null);
+    },
+    onError: (err) => setErrorMsg(extractApiError(err)),
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -243,6 +270,80 @@ export const ChatPage: React.FC = () => {
           <span>{askMutation.isPending ? "Retrieving..." : "Ask"}</span>
         </button>
       </form>
+
+      {/* RepoMind: Grounded Docs Generator & Explain Function */}
+      {activeRepo && (
+        <div className="rounded-xl bg-[#0f1318] border border-[#222933] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <BookOpen size={17} className="text-[#c7ff35]" />
+              <div>
+                <h2 className="font-display text-sm font-semibold text-white">
+                  RepoMind Studio — Grounded Docs & Explain Function
+                </h2>
+                <p className="text-xs text-[#aab2b9]">
+                  Generates Markdown docs or explains any indexed function with exact file and line citations.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={docsMutation.isPending}
+              onClick={() => docsMutation.mutate()}
+              className="px-3.5 py-2 rounded-lg bg-[#141a21] border border-[#222933] hover:border-[#c7ff35]/60 text-xs font-semibold text-[#c7ff35] inline-flex items-center gap-1.5"
+            >
+              <Sparkles size={13} />
+              <span>{docsMutation.isPending ? "Generating Docs..." : "Generate Grounded Docs"}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <input
+              type="text"
+              value={fnFilePath}
+              onChange={(e) => setFnFilePath(e.target.value)}
+              placeholder="File path (e.g. backend/app/main.py)"
+              className="flex-1 min-w-[200px] px-3 py-2 rounded-lg bg-[#090b0d] border border-[#222933] text-white placeholder-[#6f7883]"
+            />
+            <input
+              type="text"
+              value={fnName}
+              onChange={(e) => setFnName(e.target.value)}
+              placeholder="Function name (e.g. create_app)"
+              className="w-56 px-3 py-2 rounded-lg bg-[#090b0d] border border-[#222933] text-white placeholder-[#6f7883]"
+            />
+            <button
+              type="button"
+              disabled={!fnFilePath.trim() || !fnName.trim() || explainMutation.isPending}
+              onClick={() => explainMutation.mutate()}
+              className="px-3.5 py-2 rounded-lg bg-[#ff7a18] hover:bg-[#ff8c38] disabled:opacity-50 text-[#090b0d] font-semibold"
+            >
+              {explainMutation.isPending ? "Explaining..." : "Explain Function"}
+            </button>
+          </div>
+
+          {explainResult && (
+            <div className="p-3.5 rounded-lg bg-[#090b0d] border border-[#222933] space-y-1.5 text-xs">
+              <div className="font-mono-code text-[#c7ff35]">
+                {explainResult.file_path}:{explainResult.line_start}-{explainResult.line_end} ({explainResult.function_name})
+              </div>
+              <p className="text-[#f4f6f7] whitespace-pre-wrap">{explainResult.explanation}</p>
+            </div>
+          )}
+
+          {docsResult && (
+            <div className="p-3.5 rounded-lg bg-[#090b0d] border border-[#222933] space-y-2 text-xs">
+              <div className="flex items-center justify-between text-[11px] font-mono-code text-[#6f7883]">
+                <span>{docsResult.citations.length} cited file(s)</span>
+                <span>{docsResult.provider_used}/{docsResult.model_used}</span>
+              </div>
+              <pre className="whitespace-pre-wrap font-mono-code text-[11px] text-[#f4f6f7] max-h-64 overflow-y-auto">
+                {docsResult.markdown}
+              </pre>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

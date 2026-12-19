@@ -647,3 +647,50 @@ export interface ArchitectureDiagramResponse {
   nodes: ArchitectureDiagramNode[];
   edges: ArchitectureDiagramEdge[];
 }
+
+export interface RepoMindDocsResponse {
+  repository_id: string;
+  markdown: string;
+  citations: Array<{
+    file_path: string;
+    line_start: number;
+    line_end: number;
+    language: string;
+  }>;
+  provider_used: string;
+  model_used: string;
+}
+
+export interface ExplainFunctionResponse {
+  found: boolean;
+  file_path: string;
+  function_name: string;
+  line_start: number;
+  line_end: number;
+  explanation: string;
+  provider_used: string;
+  model_used: string;
+}
+
+export interface CoverageGapResponse {
+  repository_id: string;
+  total_functions: number;
+  covered_functions: number;
+  uncovered_count: number;
+  gaps: Array<{
+    file_path: string;
+    function_name: string;
+    language: string;
+    line_start: number;
+    complexity: number;
+  }>;
+}
+
+export interface TestSandboxRunResponse {
+  test_id: string;
+  status: string;
+  passed: boolean;
+  container_isolated: boolean;
+  exit_code: number | null;
+  output: string;
+}

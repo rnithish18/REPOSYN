@@ -51,10 +51,13 @@ from app.schemas.analysis import (
     ArchitectureDiagramResponse,
     ArchitectureResponse,
     CodeReviewResponse,
+    CoverageGapResponse,
     DependencyScanResponse,
     DependencyVulnerabilityItem,
     EvidenceTrailResponse,
     EvolutionTimelineResponse,
+    ExplainFunctionRequest,
+    ExplainFunctionResponse,
     FindingListResponse,
     FindingOut,
     FixPreviewResponse,
@@ -62,10 +65,12 @@ from app.schemas.analysis import (
     ProofModeResponse,
     PullRequestReviewRequest,
     PullRequestReviewResponse,
+    RepoMindDocsResponse,
     RepositoryHealthResponse,
     ScanComparisonResponse,
     StartAnalysisRequest,
     StartAnalysisResponse,
+    TestSandboxRunResponse,
     TestSuggestionListResponse,
     TestSuggestionOut,
     UpdateFindingStatusRequest,
@@ -81,7 +86,16 @@ from app.services.health_and_compare import (
 from app.services.llm_provider import LLMProvider
 from app.services.pr_review import review_github_pull_request
 from app.services.proof_mode import run_proof_mode_for_finding
+from app.services.repomind import (
+    explain_repository_function,
+    generate_grounded_documentation,
+)
 from app.services.report_service import build_repository_report, render_report_markdown
+from app.services.test_pro import (
+    detect_coverage_gaps,
+    generate_regression_test_for_bug,
+    run_generated_test_in_sandbox,
+)
 from app.services.test_validation import validate_generated_test_syntax
 
 router = APIRouter(tags=["Analysis & Agents"])
@@ -989,3 +1003,124 @@ async def review_pull_request(
             detail={"code": exc.code, "message": exc.message},
         ) from exc
     return PullRequestReviewResponse(**result)
+
+
+@router.post("/repositories/{repo_id}/repomind/docs", response_model=RepoMindDocsResponse)
+async def generate_repomind_docs(
+    repo: Repository = Depends(get_owned_repository),
+    db: Session = Depends(get_db),
+) -> RepoMindDocsResponse:
+    """Generate grounded Markdown documentation citing indexed files and line bounds."""
+    return RepoMindDocsResponse(**(await generate_grounded_documentation(repo, db)))
+
+
+@router.post(
+    "/repositories/{repo_id}/repomind/explain-function",
+    response_model=ExplainFunctionResponse,
+)
+async def explain_function_with_repomind(
+    payload: ExplainFunctionRequest,
+    repo: Repository = Depends(get_owned_repository),
+    db: Session = Depends(get_db),
+) -> ExplainFunctionResponse:
+    """Explain an indexed function with exact file path and line numbers."""
+    return ExplainFunctionResponse(
+        **(
+            await explain_repository_function(
+                repo, payload.file_path, payload.function_name, db
+            )
+        )
+    )
+
+
+@router.get("/repositories/{repo_id}/coverage-gaps", response_model=CoverageGapResponse)
+def get_repository_coverage_gaps(
+    job_id: str | None = Query(default=None),
+    repo: Repository = Depends(get_owned_repository),
+    db: Session = Depends(get_db),
+) -> CoverageGapResponse:
+    """Detect indexed functions that do not yet have generated unit tests."""
+    return CoverageGapResponse(**detect_coverage_gaps(repo, db, job_id=job_id))
+
+
+@router.post(
+    "/analysis/{job_id}/findings/{finding_id}/regression-test",
+    response_model=TestSuggestionOut,
+)
+def create_regression_test_for_finding(
+    job_id: str,
+    finding_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TestSuggestionOut:
+    """Generate and persist a syntax-validated regression test for a bug finding."""
+    job = _get_owned_job(job_id, user, db)
+    finding = db.get(Finding, finding_id)
+    if finding is None or finding.job_id != job.id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "FINDING_NOT_FOUND", "message": "Finding not found for this job."},
+        )
+    rf = db.scalar(
+        select(RepoFile).where(
+            RepoFile.repo_id == job.repo_id, RepoFile.file_path == finding.file_path
+        )
+    )
+    built = generate_regression_test_for_bug(finding, rf)
+    ts = TestSuggestion(
+        repo_id=job.repo_id,
+        job_id=job.id,
+        finding_id=finding.id,
+        file_path=built["file_path"],
+        function_name=built["function_name"],
+        framework=built["framework"],
+        language=built["language"],
+        test_code=built["test_code"],
+        test_plan_json={"type": "regression_test", "finding_id": finding.id},
+        edge_cases_json=[f"Regression check for {finding.title}"],
+        validation_status=built["validation_status"],
+        validation_error=built["validation_error"],
+    )
+    db.add(ts)
+    db.commit()
+    db.refresh(ts)
+    return TestSuggestionOut(
+        id=ts.id,
+        repo_id=ts.repo_id,
+        job_id=ts.job_id,
+        finding_id=ts.finding_id,
+        file_path=ts.file_path,
+        function_name=ts.function_name,
+        framework=ts.framework,
+        language=ts.language,
+        test_code=ts.test_code,
+        test_plan=ts.test_plan_json,
+        edge_cases=ts.edge_cases_json,
+        validation_status=ts.validation_status,
+        validation_error=ts.validation_error,
+        created_at=ts.created_at,
+    )
+
+
+@router.post("/tests/{test_id}/run-sandbox", response_model=TestSandboxRunResponse)
+async def execute_test_suggestion_in_sandbox(
+    test_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TestSandboxRunResponse:
+    """Run a generated TestSuggestion inside an isolated --network=none Docker container."""
+    ts = db.get(TestSuggestion, test_id)
+    if ts is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "TEST_NOT_FOUND", "message": "Test suggestion not found."},
+        )
+    repo = db.get(Repository, ts.repo_id)
+    if repo is None or repo.user_id != user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "FORBIDDEN", "message": "You do not own this test suggestion."},
+        )
+    repo_files = list(db.scalars(select(RepoFile).where(RepoFile.repo_id == repo.id)).all())
+    result = await asyncio.to_thread(run_generated_test_in_sandbox, ts, repo_files)
+    return TestSandboxRunResponse(**result)

@@ -8,10 +8,12 @@ import type {
   ChatAskResponse,
   ChatMessageItem,
   CodeReviewResponse,
+  CoverageGapResponse,
   DependencyGraphResponse,
   DependencyScanResponse,
   EvidenceTrailResponse,
   EvolutionTimelineResponse,
+  ExplainFunctionResponse,
   FindingItem,
   FixPreviewResponse,
   HealthResponse,
@@ -20,11 +22,13 @@ import type {
   PullRequestReviewResponse,
   RepoFileContentResponse,
   RepoFileSummary,
+  RepoMindDocsResponse,
   Repository,
   RepositoryHealthResponse,
   RepositoryListResponse,
   ScanComparisonResponse,
   SymbolSearchEntry,
+  TestSandboxRunResponse,
   TestSuggestionItem,
   TokenResponse,
   User,
@@ -393,6 +397,57 @@ export const fetchArchitectureDiagram = async (
 ): Promise<ArchitectureDiagramResponse> => {
   const response = await api.get<ArchitectureDiagramResponse>(
     `/repositories/${repoId}/architecture-diagram`
+  );
+  return response.data;
+};
+
+export const generateRepoMindDocs = async (
+  repoId: string
+): Promise<RepoMindDocsResponse> => {
+  const response = await api.post<RepoMindDocsResponse>(
+    `/repositories/${repoId}/repomind/docs`
+  );
+  return response.data;
+};
+
+export const explainFunctionWithRepoMind = async (
+  repoId: string,
+  filePath: string,
+  functionName: string
+): Promise<ExplainFunctionResponse> => {
+  const response = await api.post<ExplainFunctionResponse>(
+    `/repositories/${repoId}/repomind/explain-function`,
+    { file_path: filePath, function_name: functionName }
+  );
+  return response.data;
+};
+
+export const fetchCoverageGaps = async (
+  repoId: string,
+  jobId?: string
+): Promise<CoverageGapResponse> => {
+  const response = await api.get<CoverageGapResponse>(
+    `/repositories/${repoId}/coverage-gaps`,
+    { params: { job_id: jobId || undefined } }
+  );
+  return response.data;
+};
+
+export const generateRegressionTest = async (
+  jobId: string,
+  findingId: string
+): Promise<TestSuggestionItem> => {
+  const response = await api.post<TestSuggestionItem>(
+    `/analysis/${jobId}/findings/${findingId}/regression-test`
+  );
+  return response.data;
+};
+
+export const runTestInSandbox = async (
+  testId: string
+): Promise<TestSandboxRunResponse> => {
+  const response = await api.post<TestSandboxRunResponse>(
+    `/tests/${testId}/run-sandbox`
   );
   return response.data;
 };
