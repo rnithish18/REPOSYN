@@ -15,6 +15,8 @@ import type {
   EvidenceTrailResponse,
   EvolutionTimelineResponse,
   ExplainFunctionResponse,
+  FindingAssignmentOut,
+  FindingCommentOut,
   FindingItem,
   FixPreviewResponse,
   HealthResponse,
@@ -33,6 +35,12 @@ import type {
   TestSuggestionItem,
   TokenResponse,
   User,
+  WorkspaceActivityOut,
+  WorkspaceDetailResponse,
+  WorkspaceMemberOut,
+  WorkspaceOut,
+  WorkspaceRole,
+  AssignmentStatus,
 } from "../types/api";
 
 const baseURL = import.meta.env.VITE_API_BASE_URL || "/api/v1";
@@ -459,6 +467,104 @@ export const runSecurityAttackSimulator = async (
   const response = await api.post<AttackSimulationResponse>(
     "/security/attack-simulator",
     targets ? { targets } : {}
+  );
+  return response.data;
+};
+
+export const fetchWorkspaces = async (): Promise<WorkspaceOut[]> => {
+  const response = await api.get<WorkspaceOut[]>("/workspaces");
+  return response.data;
+};
+
+export const createWorkspace = async (payload: {
+  name: string;
+  description?: string;
+  repo_id?: string | null;
+}): Promise<WorkspaceOut> => {
+  const response = await api.post<WorkspaceOut>("/workspaces", payload);
+  return response.data;
+};
+
+export const fetchWorkspaceDetail = async (
+  workspaceId: string
+): Promise<WorkspaceDetailResponse> => {
+  const response = await api.get<WorkspaceDetailResponse>(`/workspaces/${workspaceId}`);
+  return response.data;
+};
+
+export const addWorkspaceMember = async (
+  workspaceId: string,
+  email: string,
+  role: WorkspaceRole
+): Promise<WorkspaceMemberOut> => {
+  const response = await api.post<WorkspaceMemberOut>(`/workspaces/${workspaceId}/members`, {
+    email,
+    role,
+  });
+  return response.data;
+};
+
+export const fetchWorkspaceAssignments = async (
+  workspaceId: string
+): Promise<FindingAssignmentOut[]> => {
+  const response = await api.get<FindingAssignmentOut[]>(
+    `/workspaces/${workspaceId}/assignments`
+  );
+  return response.data;
+};
+
+export const assignFindingToMember = async (
+  workspaceId: string,
+  findingId: string,
+  assigneeUserId: string,
+  status: AssignmentStatus = "open"
+): Promise<FindingAssignmentOut> => {
+  const response = await api.post<FindingAssignmentOut>(
+    `/workspaces/${workspaceId}/findings/${findingId}/assign`,
+    { assignee_user_id: assigneeUserId, status }
+  );
+  return response.data;
+};
+
+export const updateAssignmentStatus = async (
+  workspaceId: string,
+  findingId: string,
+  status: AssignmentStatus
+): Promise<FindingAssignmentOut> => {
+  const response = await api.patch<FindingAssignmentOut>(
+    `/workspaces/${workspaceId}/findings/${findingId}/status`,
+    { status }
+  );
+  return response.data;
+};
+
+export const fetchFindingComments = async (
+  workspaceId: string,
+  findingId: string
+): Promise<FindingCommentOut[]> => {
+  const response = await api.get<FindingCommentOut[]>(
+    `/workspaces/${workspaceId}/findings/${findingId}/comments`
+  );
+  return response.data;
+};
+
+export const addFindingComment = async (
+  workspaceId: string,
+  findingId: string,
+  body: string
+): Promise<FindingCommentOut> => {
+  const response = await api.post<FindingCommentOut>(
+    `/workspaces/${workspaceId}/findings/${findingId}/comments`,
+    { body }
+  );
+  return response.data;
+};
+
+export const fetchWorkspaceActivities = async (
+  workspaceId: string
+): Promise<WorkspaceActivityOut[]> => {
+  const response = await api.get<WorkspaceActivityOut[]>(
+    `/workspaces/${workspaceId}/activities`
   );
   return response.data;
 };

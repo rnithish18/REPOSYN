@@ -712,3 +712,68 @@ export interface AttackSimulationResponse {
   scenarios: AttackSimulationItem[];
   error: string | null;
 }
+
+export type WorkspaceRole = "owner" | "maintainer" | "reviewer" | "viewer";
+export type AssignmentStatus = "open" | "in_progress" | "resolved" | "wont_fix";
+
+export interface WorkspaceOut {
+  id: string;
+  name: string;
+  description: string;
+  owner_id: string;
+  repo_id: string | null;
+  my_role: WorkspaceRole;
+  member_count: number;
+  created_at: string;
+}
+
+export interface WorkspaceMemberOut {
+  id: string;
+  user_id: string;
+  name: string;
+  email: string;
+  role: WorkspaceRole;
+  created_at: string;
+}
+
+export interface WorkspaceDetailResponse {
+  workspace: WorkspaceOut;
+  members: WorkspaceMemberOut[];
+}
+
+export interface FindingAssignmentOut {
+  id: string;
+  workspace_id: string;
+  finding_id: string;
+  finding_title: string;
+  finding_severity: string;
+  file_path: string;
+  assignee_user_id: string;
+  assignee_name: string;
+  assigned_by_user_id: string;
+  status: AssignmentStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FindingCommentOut {
+  id: string;
+  workspace_id: string;
+  finding_id: string;
+  author_user_id: string;
+  author_name: string;
+  body: string;
+  created_at: string;
+}
+
+export interface WorkspaceActivityOut {
+  id: string;
+  workspace_id: string;
+  actor_user_id: string;
+  actor_name: string;
+  action: string;
+  target_type: string;
+  target_id: string;
+  detail: string;
+  created_at: string;
+}

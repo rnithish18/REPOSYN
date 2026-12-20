@@ -7,6 +7,7 @@ import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { AuthPage } from "./pages/AuthPage";
 import { BugsPage } from "./pages/BugsPage";
 import { ChatPage } from "./pages/ChatPage";
+import { CollaborationPage } from "./pages/CollaborationPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DemoPage } from "./pages/DemoPage";
 import { ExplorerPage } from "./pages/ExplorerPage";
@@ -58,6 +59,7 @@ export function AppRoutes() {
         <Route path="/review" element={<ReviewPage />} />
         <Route path="/chat" element={<ChatPage />} />
         <Route path="/analytics" element={<AnalyticsPage />} />
+        <Route path="/collaboration" element={<CollaborationPage />} />
         <Route path="/settings" element={<SettingsPage />} />
       </Route>
 

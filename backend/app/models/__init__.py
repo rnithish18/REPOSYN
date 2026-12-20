@@ -7,10 +7,15 @@ from app.models.models import (
     CodeChunk,
     DependencyEdge,
     Finding,
+    FindingAssignment,
+    FindingComment,
     RepoFile,
     Repository,
     TestSuggestion,
     User,
+    Workspace,
+    WorkspaceActivity,
+    WorkspaceMember,
 )
 
 __all__ = [
@@ -20,8 +25,13 @@ __all__ = [
     "CodeChunk",
     "DependencyEdge",
     "Finding",
+    "FindingAssignment",
+    "FindingComment",
     "RepoFile",
     "Repository",
     "TestSuggestion",
     "User",
+    "Workspace",
+    "WorkspaceActivity",
+    "WorkspaceMember",
 ]

@@ -183,9 +183,9 @@ npm test
 |---|---|
 | ![Repository Chatbot](docs/screenshots/chat.png) | ![Analytics](docs/screenshots/analytics.png) |
 
-| Code Review & PR Review | |
+| Code Review & PR Review | Collaboration Hub |
 |---|---|
-| ![Code Review & PR Review](docs/screenshots/review.png) | |
+| ![Code Review & PR Review](docs/screenshots/review.png) | ![Collaboration Hub](docs/screenshots/collaboration.png) |
 
 ---
 

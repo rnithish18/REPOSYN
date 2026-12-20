@@ -17,6 +17,7 @@ import {
   Settings,
   ShieldAlert,
   Sparkles,
+  Users,
   X,
 } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
@@ -33,6 +34,7 @@ const navItems = [
   { to: "/review", label: "Code Review", icon: Sparkles },
   { to: "/chat", label: "Repo Chat", icon: MessageSquareCode },
   { to: "/analytics", label: "Analytics", icon: BarChart3 },
+  { to: "/collaboration", label: "Collaboration", icon: Users },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
 
