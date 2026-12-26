@@ -80,6 +80,70 @@ async def test_review_github_pull_request_analyzes_only_changed_files() -> None:
     assert any(f["line_start"] == 5 and f["in_diff_hunk"] is False for f in res["existing_findings"])
 
 
+@pytest.mark.asyncio
+async def test_pr_review_proof_reports_added_bug_and_ignores_unchanged_code() -> None:
+    """Apply a PR-style diff adding a mutable default bug, and confirm only the added bug is flagged."""
+    from app.services.fix_preview import apply_unified_diff
+
+    base_code = (
+        "def legacy_unchanged(cache=[]):\n"
+        "    return cache\n\n"
+        "def stable_sum(a: int, b: int) -> int:\n"
+        "    return a + b\n"
+    )
+    pr_patch = (
+        "--- a/sample_pr.py\n"
+        "+++ b/sample_pr.py\n"
+        "@@ -4,2 +4,6 @@\n"
+        " def stable_sum(a: int, b: int) -> int:\n"
+        "     return a + b\n"
+        "+\n"
+        "+def append_tag(tag, tags=[]):\n"
+        "+    tags.append(tag)\n"
+        "+    return tags\n"
+    )
+    head_code = apply_unified_diff(base_code, pr_patch, "sample_pr.py")
+
+    class _PRProofClient:
+        async def fetch_pull_request_review_data(self, owner: str, name: str, pr_number: int) -> dict:
+            return {
+                "owner": owner,
+                "name": name,
+                "pr_number": pr_number,
+                "title": "Add append_tag helper",
+                "html_url": f"https://github.com/{owner}/{name}/pull/{pr_number}",
+                "state": "open",
+                "base_ref": "main",
+                "head_ref": "feat/tags",
+                "head_sha": "beef12345678",
+                "changed_files": [
+                    {
+                        "file_path": "sample_pr.py",
+                        "status": "modified",
+                        "additions": 4,
+                        "deletions": 0,
+                        "changes": 4,
+                        "patch": pr_patch,
+                        "content_text": head_code,
+                    }
+                ],
+            }
+
+    res = await review_github_pull_request(
+        "https://github.com/demo/sample/pull/99",
+        github_client=_PRProofClient(),  # type: ignore[arg-type]
+    )
+    assert any(
+        f["file_path"] == "sample_pr.py"
+        and f["line_start"] == 7
+        and f["in_diff_hunk"] is True
+        and "mutable" in (f["title"] + " " + f["category"]).lower()
+        for f in res["findings"]
+    )
+    assert all(f["line_start"] not in (1, 2, 4, 5) for f in res["findings"])
+    assert any(f["line_start"] == 1 and f["in_diff_hunk"] is False for f in res["existing_findings"])
+
+
 def test_review_pr_api_endpoint_rejects_invalid_url_and_returns_findings(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
