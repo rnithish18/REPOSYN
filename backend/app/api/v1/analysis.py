@@ -835,13 +835,29 @@ def get_analytics_summary(
 
 @router.get("/repositories/{repo_id}/compare", response_model=ScanComparisonResponse)
 def compare_repository_scans(
-    base_job_id: str = Query(..., description="Baseline analysis job ID"),
-    target_job_id: str = Query(..., description="Target analysis job ID"),
+    base_job_id: str | None = Query(default=None, description="Baseline analysis job ID"),
+    target_job_id: str | None = Query(default=None, description="Target analysis job ID"),
     repo: Repository = Depends(get_owned_repository),
     db: Session = Depends(get_db),
 ) -> ScanComparisonResponse:
     """Compare findings between two analysis jobs of the same repository."""
-    if base_job_id == target_job_id:
+    repo_jobs = list(
+        db.scalars(
+            select(AnalysisJob)
+            .where(AnalysisJob.repo_id == repo.id)
+            .order_by(AnalysisJob.created_at.desc())
+        ).all()
+    )
+    if len(repo_jobs) < 2:
+        return ScanComparisonResponse(
+            repository_id=repo.id,
+            comparable=False,
+            message="Run another scan to compare",
+        )
+
+    resolved_target_id = target_job_id or repo_jobs[0].id
+    resolved_base_id = base_job_id or repo_jobs[1].id
+    if resolved_base_id == resolved_target_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={
@@ -849,8 +865,8 @@ def compare_repository_scans(
                 "message": "Select two different analysis jobs to compare.",
             },
         )
-    base_job = db.get(AnalysisJob, base_job_id)
-    target_job = db.get(AnalysisJob, target_job_id)
+    base_job = db.get(AnalysisJob, resolved_base_id)
+    target_job = db.get(AnalysisJob, resolved_target_id)
     if (
         base_job is None
         or target_job is None

@@ -129,6 +129,28 @@ async def test_fix_preview_verified_vs_unverified_in_sandbox(monkeypatch):
     assert res_unverified["verification_status"] == "Unverified"
     assert res_unverified["container_isolated"] is True
 
+    # Non-Python file must never be marked Verified and must return explicit reason
+    ts_finding = SimpleNamespace(
+        id="find-ts",
+        type="bug",
+        category="null_check",
+        title="Possible undefined access",
+        severity="medium",
+        file_path="src/ext.ts",
+        line_start=1,
+        line_end=1,
+        description="Missing null check.",
+        suggested_fix="Add guard.",
+    )
+    ts_file = SimpleNamespace(file_path="src/ext.ts", content_text="export const x = a.b;\n")
+    ts_diff = "--- a/src/ext.ts\n+++ b/src/ext.ts\n@@ -1,1 +1,1 @@\n-export const x = a.b;\n+export const x = a?.b;\n"
+    res_ts = await generate_and_verify_fix_preview(
+        ts_finding, [ts_file], llm=_StubLLM(ts_diff)
+    )
+    assert res_ts["verification_status"] == "Unverified"
+    assert res_ts["verification_label"] == "Unverified: automatic verification is only available for Python"
+    assert res_ts["container_isolated"] is False
+
 
 def test_fix_preview_api_endpoint_rejects_non_bug_and_returns_preview(
     client: TestClient, monkeypatch: pytest.MonkeyPatch

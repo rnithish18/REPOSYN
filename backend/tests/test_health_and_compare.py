@@ -111,15 +111,22 @@ def test_health_score_and_scan_comparison_end_to_end(client: TestClient) -> None
         )
         db.commit()
 
-    # 1 scan -> exact 1 trend point, no synthetic placeholder
+    # 1 scan -> exact 1 trend point, no synthetic placeholder, and compare says "Run another scan to compare"
     r1 = client.get(f"/api/v1/repositories/{repo_id}/health-score", headers=headers)
     assert r1.status_code == 200
     d1 = r1.json()
     assert d1["scan_count"] == 1
     assert len(d1["trend"]) == 1
-    # severity: high(6) + medium(2.5) = 8.5; complexity: 1 complex fn * 2.5 = 2.5;
-    # coverage gap: 2 fns, 0 tests -> 20.0; score = 100 - 8.5 - 2.5 - 20.0 = 69.0
-    assert d1["current_score"] == 69.0
+    # 1 file (scale=1.0): severity high(5)+medium(2)=7.0; complexity 1/2=12.5;
+    # coverage gap 2/2=25.0; score = 100 - 7.0 - 12.5 - 25.0 = 55.5
+    assert d1["current_score"] == 55.5
+
+    cmp_one = client.get(f"/api/v1/repositories/{repo_id}/compare", headers=headers)
+    assert cmp_one.status_code == 200
+    cmp_one_data = cmp_one.json()
+    assert cmp_one_data["comparable"] is False
+    assert cmp_one_data["message"] == "Run another scan to compare"
+    assert cmp_one_data["new_count"] is None
 
     with Session(bind=get_engine()) as db:
         user = db.query(User).filter(User.email == email).one()
@@ -201,6 +208,7 @@ def test_health_score_and_scan_comparison_end_to_end(client: TestClient) -> None
     )
     assert cmp_resp.status_code == 200
     cmp_data = cmp_resp.json()
+    assert cmp_data["comparable"] is True
     assert cmp_data["new_count"] == 1
     assert cmp_data["resolved_count"] == 1
     assert cmp_data["unchanged_count"] == 1

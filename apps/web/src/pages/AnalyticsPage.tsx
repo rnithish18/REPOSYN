@@ -198,7 +198,7 @@ export const AnalyticsPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Activity size={16} className="text-[#c7ff35]" />
                 <h2 className="font-display text-sm font-semibold text-white">
-                  Repository Health Score
+                  Repository Health Score (0–100)
                 </h2>
               </div>
               {healthQuery.data?.current_score !== null &&
@@ -359,13 +359,16 @@ export const AnalyticsPage: React.FC = () => {
 
           {repoJobs.length < 2 ? (
             <p className="text-xs text-[#6f7883]">
-              Only {repoJobs.length} scan stored for {activeRepo.owner}/{activeRepo.name}. Run a
-              second scan to compare new, resolved, and unchanged findings.
+              Run another scan to compare ({repoJobs.length} scan stored for {activeRepo.owner}/{activeRepo.name}).
             </p>
           ) : baseJobId === targetJobId ? (
             <p className="text-xs text-amber-300">Select two different scans to compare.</p>
           ) : compareQuery.isLoading ? (
             <p className="text-xs text-[#aab2b9]">Comparing stored scan findings...</p>
+          ) : compareQuery.data && !compareQuery.data.comparable ? (
+            <p className="text-xs text-[#6f7883]">
+              {compareQuery.data.message || "Run another scan to compare"}
+            </p>
           ) : compareQuery.data ? (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2 text-xs">

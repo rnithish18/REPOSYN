@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from typing import Any
 
@@ -12,17 +13,17 @@ from app.ingestion.github import GitHubClient, GitHubIntegrationError
 from app.models import AnalysisJob, Finding, RepoFile, Repository, TestSuggestion
 
 HEALTH_SCORE_FORMULA = (
-    "100 - min(55, 12*critical + 6*high + 2.5*medium + 0.75*low + 0.2*info) "
-    "- min(25, 2.5*complex_functions) "
-    "- min(20, 20*untested_function_ratio)"
+    "100 - min(50, (10*critical + 5*high + 2*medium + 0.5*low + 0.1*info) / max(1, sqrt(files))) "
+    "- min(25, 25 * complex_function_ratio) "
+    "- min(25, 25 * untested_function_ratio)  [Scale: 0-100, higher is healthier]"
 )
 
 _SEVERITY_WEIGHTS: dict[str, float] = {
-    "critical": 12.0,
-    "high": 6.0,
-    "medium": 2.5,
-    "low": 0.75,
-    "info": 0.2,
+    "critical": 10.0,
+    "high": 5.0,
+    "medium": 2.0,
+    "low": 0.5,
+    "info": 0.1,
 }
 
 
@@ -99,6 +100,8 @@ def compare_analysis_jobs(
 
     return {
         "repository_id": base_job.repo_id,
+        "comparable": True,
+        "message": None,
         "base_job_id": base_job.id,
         "target_job_id": target_job.id,
         "base_created_at": base_job.created_at,
@@ -156,8 +159,12 @@ def compute_repository_health_score(repo: Repository, db: Session) -> dict[str, 
         }
 
     repo_files = list(db.scalars(select(RepoFile).where(RepoFile.repo_id == repo.id)).all())
+    file_scale = max(1.0, math.sqrt(len(repo_files)))
     total_functions, complex_functions = _extract_complexity_metrics(repo_files)
-    complexity_penalty = round(min(25.0, complex_functions * 2.5), 2)
+    if total_functions > 0:
+        complexity_penalty = round(min(25.0, (complex_functions / total_functions) * 25.0), 2)
+    else:
+        complexity_penalty = 0.0
 
     job_ids = [j.id for j in jobs]
     all_findings = list(db.scalars(select(Finding).where(Finding.job_id.in_(job_ids))).all())
@@ -180,15 +187,15 @@ def compute_repository_health_score(repo: Repository, db: Session) -> dict[str, 
             f for f in job_findings if f.status not in ("resolved", "false_positive")
         ]
         raw_sev = sum(
-            _SEVERITY_WEIGHTS.get((f.severity or "info").lower(), 0.2)
+            _SEVERITY_WEIGHTS.get((f.severity or "info").lower(), 0.1)
             for f in open_findings
         )
-        severity_penalty = round(min(55.0, raw_sev), 2)
+        severity_penalty = round(min(50.0, raw_sev / file_scale), 2)
 
         test_count = tests_by_job.get(job.id, 0)
         if total_functions > 0:
             untested_ratio = max(0.0, (total_functions - test_count) / total_functions)
-            coverage_gap_penalty = round(min(20.0, untested_ratio * 20.0), 2)
+            coverage_gap_penalty = round(min(25.0, untested_ratio * 25.0), 2)
         else:
             coverage_gap_penalty = 0.0
 

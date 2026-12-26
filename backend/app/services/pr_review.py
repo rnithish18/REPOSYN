@@ -55,6 +55,35 @@ def _reconstruct_added_lines(patch: str) -> str:
     return "\n".join(added)
 
 
+def _extract_hunk_context(content_text: str, changed_lines: set[int], context: int = 6) -> str:
+    """Keep only changed hunk lines (+/- context) with original 1-based line numbers for LLM agents."""
+    if not changed_lines:
+        return ""
+    lines = content_text.splitlines()
+    keep: set[int] = set()
+    for ln in changed_lines:
+        for idx in range(max(1, ln - context), min(len(lines), ln + context) + 1):
+            keep.add(idx)
+    out: list[str] = []
+    prev = 0
+    for idx in sorted(keep):
+        if prev and idx > prev + 1:
+            out.append(f"... (unchanged lines {prev + 1}-{idx - 1} omitted) ...")
+        out.append(f"{idx}: {lines[idx - 1]}")
+        prev = idx
+    return "\n".join(out)
+
+
+def _overlaps_changed_hunk(
+    line_start: int | None, line_end: int | None, changed_lines: set[int]
+) -> bool:
+    if not changed_lines or line_start is None:
+        return False
+    start = int(line_start)
+    end = int(line_end or start)
+    return any(ln in changed_lines for ln in range(start, end + 1))
+
+
 async def review_github_pull_request(
     pr_url: str,
     *,
@@ -142,10 +171,43 @@ async def review_github_pull_request(
             "changed_files": changed_files_out,
             "agent_summaries": [],
             "findings": [],
+            "existing_findings": [],
         }
 
     static_signals, scanner_meta = await run_static_scanners(agent_files)
     allowed_paths = {f["file_path"] for f in agent_files}
+
+    # Scope static signals and file text sent to LLM agents strictly to changed diff hunks
+    # so LLM review/bug/security agents do not flag style opinions in unchanged code.
+    scoped_static_signals = [
+        sig
+        for sig in static_signals
+        if _overlaps_changed_hunk(
+            sig.get("line_start"),
+            sig.get("line_end"),
+            changed_lines_by_path.get(str(sig.get("file_path") or ""), set()),
+        )
+    ]
+    existing_static_signals = [
+        sig
+        for sig in static_signals
+        if str(sig.get("file_path") or "") in allowed_paths
+        and not _overlaps_changed_hunk(
+            sig.get("line_start"),
+            sig.get("line_end"),
+            changed_lines_by_path.get(str(sig.get("file_path") or ""), set()),
+        )
+    ]
+
+    llm_agent_files: list[dict[str, Any]] = []
+    for af in agent_files:
+        fp = af["file_path"]
+        hunk_excerpt = _extract_hunk_context(
+            af["content_text"], changed_lines_by_path.get(fp, set())
+        )
+        if not hunk_excerpt.strip():
+            continue
+        llm_agent_files.append({**af, "content_text": hunk_excerpt})
 
     base_state: OrchestratorState = {
         "job_id": f"pr-{owner}-{name}-{pr_number}",
@@ -159,10 +221,11 @@ async def review_github_pull_request(
             "branch": pr_data["head_ref"] or "HEAD",
             "pr_number": pr_number,
             "pr_title": pr_data["title"],
+            "pr_scope": "Analyze ONLY the numbered changed lines in the PR diff hunks. Do NOT report style or refactoring opinions on unchanged lines.",
         },
-        "files": agent_files,
+        "files": llm_agent_files or agent_files,
         "dependency_edges": [],
-        "static_signals": static_signals,
+        "static_signals": scoped_static_signals,
         "scanner_metadata": scanner_meta,
         "architecture_report": {},
         "findings": [],
@@ -189,6 +252,7 @@ async def review_github_pull_request(
 
     deduped = validate_and_deduplicate_findings(raw_findings)
     pr_findings: list[dict[str, Any]] = []
+    existing_findings: list[dict[str, Any]] = []
     for f in deduped:
         fp = str(f.get("file_path") or "")
         if fp not in allowed_paths:
@@ -196,31 +260,58 @@ async def review_github_pull_request(
         ls = f.get("line_start")
         le = f.get("line_end") or ls
         hunk_lines = changed_lines_by_path.get(fp, set())
-        in_diff_hunk = bool(
-            hunk_lines
-            and ls is not None
-            and any(ln in hunk_lines for ln in range(int(ls), int(le or ls) + 1))
-        )
-        pr_findings.append(
+        in_diff_hunk = _overlaps_changed_hunk(ls, le, hunk_lines)
+        formatted = {
+            "agent": str(f.get("agent") or "agent"),
+            "type": str(f.get("type") or "code_review"),
+            "category": str(f.get("category") or "general"),
+            "severity": str(f.get("severity") or "medium"),
+            "title": str(f.get("title") or "Finding"),
+            "description": str(f.get("description") or ""),
+            "file_path": fp,
+            "line_start": ls,
+            "line_end": le,
+            "in_diff_hunk": in_diff_hunk,
+            "evidence": redact_secrets(str(f.get("evidence") or "")),
+            "recommendation": redact_secrets(str(f.get("recommendation") or "")),
+            "scanner_source": str(f.get("scanner_source") or "agent"),
+            "rule_id": f.get("rule_id"),
+        }
+        if in_diff_hunk:
+            pr_findings.append(formatted)
+        else:
+            existing_findings.append(formatted)
+
+    # Also surface static scanner findings on unchanged lines in existing_findings
+    existing_keys = {(ef["file_path"], ef["line_start"], ef["rule_id"]) for ef in existing_findings}
+    for sig in existing_static_signals:
+        fp = str(sig.get("file_path") or "")
+        ls = sig.get("line_start")
+        rule_id = sig.get("rule_id")
+        if (fp, ls, rule_id) in existing_keys:
+            continue
+        existing_keys.add((fp, ls, rule_id))
+        existing_findings.append(
             {
-                "agent": str(f.get("agent") or "agent"),
-                "type": str(f.get("type") or "code_review"),
-                "category": str(f.get("category") or "general"),
-                "severity": str(f.get("severity") or "medium"),
-                "title": str(f.get("title") or "Finding"),
-                "description": str(f.get("description") or ""),
+                "agent": str(sig.get("agent") or "static_analysis"),
+                "type": str(sig.get("type") or "code_review"),
+                "category": str(sig.get("category") or "lint_style"),
+                "severity": str(sig.get("severity") or "low"),
+                "title": str(sig.get("title") or "Existing static issue"),
+                "description": str(sig.get("description") or ""),
                 "file_path": fp,
                 "line_start": ls,
-                "line_end": le,
-                "in_diff_hunk": in_diff_hunk,
-                "evidence": redact_secrets(str(f.get("evidence") or "")),
-                "recommendation": redact_secrets(str(f.get("recommendation") or "")),
-                "scanner_source": str(f.get("scanner_source") or "agent"),
-                "rule_id": f.get("rule_id"),
+                "line_end": sig.get("line_end") or ls,
+                "in_diff_hunk": False,
+                "evidence": redact_secrets(str(sig.get("evidence") or "")),
+                "recommendation": redact_secrets(str(sig.get("recommendation") or "")),
+                "scanner_source": str(sig.get("scanner_source") or "ruff"),
+                "rule_id": rule_id,
             }
         )
 
     pr_findings.sort(key=lambda x: (x["file_path"], x["line_start"] or 0, x["severity"]))
+    existing_findings.sort(key=lambda x: (x["file_path"], x["line_start"] or 0, x["severity"]))
     sev_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
     for pf in pr_findings:
         s = pf["severity"] if pf["severity"] in sev_counts else "medium"
@@ -271,4 +362,5 @@ async def review_github_pull_request(
         "changed_files": changed_files_out,
         "agent_summaries": agent_summaries,
         "findings": pr_findings,
+        "existing_findings": existing_findings,
     }

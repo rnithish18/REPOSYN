@@ -255,7 +255,9 @@ export const FindingCard: React.FC<FindingCardProps> = ({
                 }`}
               >
                 <ShieldCheck size={12} />
-                <span>Fix Preview: {fixPreviewResult.verification_status}</span>
+                <span>
+                  Fix Preview: {fixPreviewResult.verification_label || fixPreviewResult.verification_status}
+                </span>
               </span>
               <span className="font-mono-code text-[10px] text-[#6f7883]">
                 {fixPreviewResult.provider_used}/{fixPreviewResult.model_used}

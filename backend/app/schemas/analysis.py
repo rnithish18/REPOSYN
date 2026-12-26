@@ -226,6 +226,7 @@ class FixPreviewResponse(BaseModel):
     before_code: str = ""
     after_code: str = ""
     verification_status: Literal["Verified", "Unverified"]
+    verification_label: str = "Unverified"
     provider_used: str
     model_used: str
     container_isolated: bool
@@ -247,18 +248,20 @@ class ScanComparisonFinding(BaseModel):
 
 class ScanComparisonResponse(BaseModel):
     repository_id: str
-    base_job_id: str
-    target_job_id: str
-    base_created_at: datetime
-    target_created_at: datetime
-    base_total: int
-    target_total: int
-    new_count: int
-    resolved_count: int
-    unchanged_count: int
-    new_findings: list[ScanComparisonFinding]
-    resolved_findings: list[ScanComparisonFinding]
-    unchanged_findings: list[ScanComparisonFinding]
+    comparable: bool = True
+    message: str | None = None
+    base_job_id: str | None = None
+    target_job_id: str | None = None
+    base_created_at: datetime | None = None
+    target_created_at: datetime | None = None
+    base_total: int | None = None
+    target_total: int | None = None
+    new_count: int | None = None
+    resolved_count: int | None = None
+    unchanged_count: int | None = None
+    new_findings: list[ScanComparisonFinding] = Field(default_factory=list)
+    resolved_findings: list[ScanComparisonFinding] = Field(default_factory=list)
+    unchanged_findings: list[ScanComparisonFinding] = Field(default_factory=list)
 
 
 class HealthScoreBreakdown(BaseModel):
@@ -367,6 +370,7 @@ class PullRequestReviewResponse(BaseModel):
     changed_files: list[PullRequestChangedFile]
     agent_summaries: list[dict[str, Any]]
     findings: list[PullRequestFindingOut]
+    existing_findings: list[PullRequestFindingOut] = Field(default_factory=list)
 
 
 class CommitTimelineEntry(BaseModel):

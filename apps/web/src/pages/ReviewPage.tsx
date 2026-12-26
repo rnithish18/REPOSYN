@@ -220,7 +220,7 @@ export const ReviewPage: React.FC = () => {
 
             {prResult.findings.length === 0 ? (
               <p className="text-xs text-[#aab2b9]">
-                No findings reported for the changed files in this PR.
+                No findings reported inside the changed diff hunks of this PR.
               </p>
             ) : (
               <div className="divide-y divide-[#222933] rounded-lg border border-[#222933] bg-[#090b0d]">
@@ -249,6 +249,27 @@ export const ReviewPage: React.FC = () => {
                   </div>
                 ))}
               </div>
+            )}
+
+            {(prResult.existing_findings ?? []).length > 0 && (
+              <details className="rounded-lg border border-[#222933] bg-[#090b0d] p-3 text-xs">
+                <summary className="cursor-pointer font-mono-code text-[#aab2b9] hover:text-white">
+                  Existing issues (not from this PR) ({(prResult.existing_findings ?? []).length})
+                </summary>
+                <div className="mt-3 divide-y divide-[#1b222c]">
+                  {(prResult.existing_findings ?? []).map((f, idx) => (
+                    <div key={`existing-${f.file_path}-${f.line_start}-${idx}`} className="py-2.5 space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-[#aab2b9]">{f.title}</span>
+                        <span className="font-mono-code text-[#6f7883]">
+                          {f.file_path}:{f.line_start ?? "?"} · {f.severity}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#6f7883]">{f.description}</p>
+                    </div>
+                  ))}
+                </div>
+              </details>
             )}
           </div>
         )}

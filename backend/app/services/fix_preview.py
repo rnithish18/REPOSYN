@@ -157,6 +157,23 @@ def _run_patched_proof_in_docker(
     """Run the Proof Mode reproducing test on a patched temp copy inside Docker."""
     before_code = redact_secrets(target_file.content_text)
     after_code = redact_secrets(patched_content)
+    if not finding.file_path.endswith(".py"):
+        reason = "Unverified: automatic verification is only available for Python"
+        return {
+            "finding_id": finding.id,
+            "patched_file_path": finding.file_path,
+            "patch_diff": redact_secrets(patch_diff),
+            "before_code": before_code,
+            "after_code": after_code,
+            "verification_status": "Unverified",
+            "verification_label": reason,
+            "provider_used": provider_used,
+            "model_used": model_used,
+            "container_isolated": False,
+            "test_output": "Automatic Proof Mode verification is only available for Python (.py) files.",
+            "error": reason,
+        }
+
     docker_ok, docker_detail = _is_docker_ready()
     if not docker_ok:
         return {
@@ -166,6 +183,7 @@ def _run_patched_proof_in_docker(
             "before_code": before_code,
             "after_code": after_code,
             "verification_status": "Unverified",
+            "verification_label": "Unverified",
             "provider_used": provider_used,
             "model_used": model_used,
             "container_isolated": False,
@@ -243,6 +261,7 @@ def _run_patched_proof_in_docker(
         "before_code": before_code,
         "after_code": after_code,
         "verification_status": "Verified" if verified else "Unverified",
+        "verification_label": "Verified" if verified else "Unverified",
         "provider_used": provider_used,
         "model_used": model_used,
         "container_isolated": True,

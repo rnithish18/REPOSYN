@@ -408,6 +408,7 @@ export interface FixPreviewResponse {
   before_code: string;
   after_code: string;
   verification_status: "Verified" | "Unverified";
+  verification_label?: string;
   provider_used: string;
   model_used: string;
   container_isolated: boolean;
@@ -474,15 +475,17 @@ export interface ScanComparisonFinding {
 
 export interface ScanComparisonResponse {
   repository_id: string;
-  base_job_id: string;
-  target_job_id: string;
-  base_created_at: string;
-  target_created_at: string;
-  base_total: number;
-  target_total: number;
-  new_count: number;
-  resolved_count: number;
-  unchanged_count: number;
+  comparable: boolean;
+  message: string | null;
+  base_job_id: string | null;
+  target_job_id: string | null;
+  base_created_at: string | null;
+  target_created_at: string | null;
+  base_total: number | null;
+  target_total: number | null;
+  new_count: number | null;
+  resolved_count: number | null;
+  unchanged_count: number | null;
   new_findings: ScanComparisonFinding[];
   resolved_findings: ScanComparisonFinding[];
   unchanged_findings: ScanComparisonFinding[];
@@ -588,6 +591,7 @@ export interface PullRequestReviewResponse {
   changed_files: PullRequestChangedFile[];
   agent_summaries: Array<Record<string, unknown>>;
   findings: PullRequestFindingOut[];
+  existing_findings?: PullRequestFindingOut[];
 }
 
 export interface CommitTimelineEntry {

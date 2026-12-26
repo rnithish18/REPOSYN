@@ -52,8 +52,8 @@ class _StubGitHubClient:
                     "additions": 3,
                     "deletions": 0,
                     "changes": 3,
-                    "patch": "@@ -0,0 +1,3 @@\n+def compute(expr):\n+    return eval(expr)\n",
-                    "content_text": "def compute(expr):\n    return eval(expr)\n",
+                    "patch": "@@ -0,0 +1,2 @@\n+def compute(expr):\n+    return eval(expr)\n",
+                    "content_text": "def compute(expr):\n    return eval(expr)\n\ndef legacy_unchanged(x):\n    return exec(x)\n",
                 }
             ],
         }
@@ -70,10 +70,14 @@ async def test_review_github_pull_request_analyzes_only_changed_files() -> None:
     assert len(res["agent_summaries"]) == 3
     assert res["review_summary"]["changed_files_count"] == 1
     assert res["review_summary"]["in_diff_hunk_count"] >= 1
+    assert all(f["in_diff_hunk"] is True for f in res["findings"])
     assert any(
         f["file_path"] == "pr_helper.py" and f["line_start"] == 2 and f["in_diff_hunk"] is True
         for f in res["findings"]
     )
+    # Unchanged-code findings are separated into existing_findings, not mixed into PR findings
+    assert all(f["line_start"] != 5 for f in res["findings"])
+    assert any(f["line_start"] == 5 and f["in_diff_hunk"] is False for f in res["existing_findings"])
 
 
 def test_review_pr_api_endpoint_rejects_invalid_url_and_returns_findings(
