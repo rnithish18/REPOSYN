@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Generator
 from pathlib import Path
 
@@ -21,7 +22,7 @@ def test_db_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture(autouse=True)
 def isolated_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, test_db_path: Path) -> Generator[None, None, None]:
-    db_url = f"sqlite+pysqlite:///{test_db_path}"
+    db_url = os.environ.get("REPOSYN_TEST_DATABASE_URL") or f"sqlite+pysqlite:///{test_db_path}"
     monkeypatch.setenv("DATABASE_URL", db_url)
     monkeypatch.setenv("SECRET_KEY", "pytest-secure-test-secret-key-at-least-32-chars")
     monkeypatch.setenv("APP_ENV", "test")
